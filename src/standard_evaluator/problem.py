@@ -682,15 +682,19 @@ class ArrayVariable(FloatVariable, validate_assignment=False):
         Optional[Tuple[Union[float, int], Union[float, int]]]
             The serialized bounds, or None if they are set to (-inf, inf).
         """
-        if np.all(np.isinf(bounds[0])) & np.all(np.isinf(bounds[0])):
+        # Only the default (-inf, inf) can be dropped, because it is restored
+        # when the bounds are missing. Every other bound must be stored.
+        if np.all(bounds[0] == -np.inf) and np.all(bounds[1] == np.inf):
             return None
         else:
             lower = bounds[0]
             upper = bounds[1]
+            # A uniform bound is stored as a Python float. A NumPy scalar would be
+            # read back as an array with no dimensions, which does not match the shape.
             if np.all(upper == upper.ravel()[0]):
-                upper = upper.ravel()[0]
+                upper = float(upper.ravel()[0])
             if np.all(lower == lower.ravel()[0]):
-                lower = lower.ravel()[0]
+                lower = float(lower.ravel()[0])
             bounds = (lower, upper)
             return bounds
 
