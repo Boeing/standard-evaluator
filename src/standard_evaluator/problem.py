@@ -21,6 +21,9 @@ from pydantic import (
 )
 from numpydantic import NDArray, Shape
 from standard_evaluator.utilities import unique_names
+from standard_evaluator.utilities.fixed_variables import (
+    fixed_mask as variable_fixed_mask,
+)
 from standard_evaluator.utilities.mapping import (
     flatten_items_to_arrays,
     compress_whitespace,
@@ -361,6 +364,18 @@ class CategoricalVariable(FloatVariable, validate_assignment=True):
             raise ValueError(
                 f"Need to define at least one valid value for this variable"
             )
+        # The values are of type Any and can be unhashable, so compare with ==
+        for idx, value in enumerate(var):
+            for other in var[:idx]:
+                try:
+                    repeated = bool(value == other)
+                except (ValueError, TypeError):
+                    # Elementwise comparison, for example NumPy arrays
+                    repeated = False
+                if repeated:
+                    raise ValueError(
+                        f"Categories must be unique, but {value!r} is repeated"
+                    )
         return var
 
     @model_validator(mode="after")
@@ -1028,10 +1043,17 @@ class OptProblem(BaseModel):
             # Variables without numeric bounds (StringVariable) cannot be
             # perturbed by the optimizer, so they are always treated as fixed.
             if var.bounds is None:
-                is_fixed = True
-            else:
-                is_fixed = np.array_equal(var.bounds[0], var.bounds[1])
-            fixed.extend([is_fixed] * n_elements)
+                fixed.extend([True] * n_elements)
+                continue
+            # One entry for each flattened element, so that the fixed elements
+            # of a partly fixed array are left out of the free-variable maps.
+            element_mask = variable_fixed_mask(var)
+            if len(element_mask) != n_elements:
+                raise ValueError(
+                    f"Variable '{var.name}' has {n_elements} flattened elements, "
+                    f"but its fixed mask has {len(element_mask)} entries."
+                )
+            fixed.extend(element_mask.tolist())
         var_map["fixed"] = fixed
 
         # Annotate var_map with jac/grad row index

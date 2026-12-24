@@ -59,6 +59,52 @@ class ValidInputs(BaseModel):
         return v
 
 
+def _rows_with_fixed_values(
+    column: pd.Series, variable: Any, element_mask: np.ndarray
+) -> np.ndarray:
+    """Find the rows whose value for a variable matches its fixed value.
+
+    For a scalar or categorical variable the fixed value is the first bound. For
+    an array variable only the fixed elements (``element_mask``) are compared,
+    and the free elements can have any value.
+
+    Args:
+        column: The column of the sites DataFrame for the variable.
+        variable: The variable of the OptProblem.
+        element_mask: Result of ``fixed_mask(variable)``.
+
+    Returns:
+        Boolean array with one entry for each row. True means the row has the
+        fixed values.
+
+    Raises:
+        ValueError: If a value of an array variable has the wrong number of
+            elements.
+    """
+    shape = getattr(variable, "shape", None)
+    if shape is None:
+        # Scalar variable or categorical variable
+        return (column == variable.bounds[0]).to_numpy(dtype=bool)
+
+    if len(column) == 0:
+        return np.ones(0, dtype=bool)
+    n_elements = int(np.prod(shape))
+    flat_values = []
+    for value in column:
+        flat = np.asarray(value, dtype=float).ravel()
+        if flat.size != n_elements:
+            raise ValueError(
+                f"Variable '{variable.name}' has {n_elements} elements, "
+                f"but a site has a value with {flat.size} elements."
+            )
+        flat_values.append(flat)
+    values = np.vstack(flat_values)
+    fixed_values = np.broadcast_to(
+        np.asarray(variable.bounds[0], dtype=float), shape
+    ).ravel()
+    return (values[:, element_mask] == fixed_values[element_mask]).all(axis=1)
+
+
 class Evaluator(ABC):
     """Defines behavior common to all evaluators and what behaviors should be
     defined by the evaluators themselves.
@@ -326,24 +372,26 @@ class Evaluator(ABC):
                 + " Check that input is not unrolled."
             )
 
-        # Check fixed variables. Only variables with numeric bounds where the
-        # lower bound equals the upper bound are "pinned" fixed variables.
+        # Check fixed variables. An element is fixed if its lower bound equals
+        # its upper bound (see utilities.fixed_mask). For an array variable
+        # only the fixed elements are checked.
         fixed_vars = [
-            var
-            for var in self._opt_problem.variables
-            if var.bounds is not None
-            and np.array_equal(var.bounds[0], var.bounds[1])
+            (var, element_mask)
+            for var, element_mask in (
+                (var, utils.fixed_mask(var)) for var in self._opt_problem.variables
+            )
+            if element_mask.any()
         ]
         # mask is a NumPy boolean array of length equal to the number of rows in the sites DataFrame, initialized with all True values.
         mask = np.ones(len(sites), dtype=bool)
 
         if fixed_vars:
-            for var in fixed_vars:
+            for var, element_mask in fixed_vars:
                 if var.name not in sites.columns:
                     raise ValueError(
                         f"{type(self).__name__}: Input DataFrame missing fixed variable column '{var.name}'"
                     )
-                mask &= sites[var.name] == var.bounds[0]
+                mask &= _rows_with_fixed_values(sites[var.name], var, element_mask)
                 # mask is a boolean array where:
                 # True  = row satisfies all fixed variable constraints (valid row)
                 # False = row does not satisfy at least one fixed variable constraint (invalid row)

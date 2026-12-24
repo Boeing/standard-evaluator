@@ -558,3 +558,37 @@ def test_opt_problem_default():
 
     with pytest.raises(ValidationError):
         my_prob.set_defaults({'x1': 4.0, 'x2': 'sd', 'cat1': 'f3'})
+
+
+# ---------------------------------------------------------------------------
+# Categories of a CategoricalVariable must be unique
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        ["a", "a"],
+        ["a", "b", "a"],
+        [1, 2, 1],
+        [1.5, "x", 1.5],
+        [["x", 1], ["y", 2], ["x", 1]],  # unhashable values
+        [{"k": 1}, {"k": 1}],  # unhashable values
+    ],
+)
+def test_categorical_variable_rejects_repeated_categories(bounds):
+    with pytest.raises(ValueError, match="unique"):
+        CategoricalVariable(name="cat", bounds=bounds)
+
+
+def test_categorical_variable_rejects_repeated_categories_on_assignment():
+    cat = CategoricalVariable(name="cat", bounds=["a", "b"])
+    with pytest.raises(ValueError, match="unique"):
+        cat.bounds = ["a", "b", "a"]
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [["a"], ["a", "b", "c"], [1, 2.5, "x"], [["x", 1], ["y", 2]], [{"k": 1}, {"k": 2}]],
+)
+def test_categorical_variable_accepts_unique_categories(bounds):
+    cat = CategoricalVariable(name="cat", bounds=bounds)
+    assert cat.bounds == bounds
