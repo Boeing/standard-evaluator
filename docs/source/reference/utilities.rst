@@ -3,6 +3,16 @@ Utilities
 
 Helper functions that work with an ``OptProblem`` and with the cache of an evaluator.
 
+Cache options
+-------------
+
+The ``cache_options`` argument of an evaluator takes a ``CacheOptions`` instance, or a
+dictionary with the same keys. The values are checked when the options are created.
+
+.. autoclass:: standard_evaluator.utilities.CacheOptions
+   :members: coerce
+   :exclude-members: model_config
+
 Adding sites to the cache
 -------------------------
 

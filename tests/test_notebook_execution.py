@@ -26,6 +26,11 @@ BASE_NOTEBOOKS = [
     "benchmark_problems.ipynb",
     "evaluator_interface.ipynb",
     "surrogate_replacement_workflow.ipynb",
+]
+
+# Path to the tutorials directory and its notebooks
+TUTORIALS_DIR = Path(__file__).parent.parent / "docs" / "source" / "tutorials"
+TUTORIAL_NOTEBOOKS = [
     "evaluator_cache.ipynb",
 ]
 
@@ -58,6 +63,21 @@ def test_notebook_executes_without_errors(notebook_name: str) -> None:
 
     # Execute the notebook in the demos directory so relative file references work
     ep.preprocess(nb, {"metadata": {"path": str(DEMOS_DIR)}})
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("notebook_name", TUTORIAL_NOTEBOOKS)
+def test_tutorial_notebook_executes_without_errors(notebook_name: str) -> None:
+    """Execute a tutorial notebook in a fresh kernel and verify no exceptions."""
+    notebook_path = TUTORIALS_DIR / notebook_name
+    assert notebook_path.exists(), f"Notebook not found: {notebook_path}"
+
+    nb = nbformat.read(notebook_path, as_version=4)
+    ep = ExecutePreprocessor(timeout=120, kernel_name="python3")
+
+    # Execute the notebook in its own directory so relative file references work
+    ep.preprocess(nb, {"metadata": {"path": str(TUTORIALS_DIR)}})
 
 
 @pytest.mark.integration

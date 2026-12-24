@@ -20,6 +20,10 @@ The release notes of Standard Evaluator. They are generated from the
 - `drop_na_sites_from_cache(opt_problem, db_name, how="any")` deletes sites with missing responses
   from the cache, so that they are evaluated again. `how="all"` only deletes sites where all
   responses are missing. An evaluator with a cache also has `drop_na_from_cache(how="any")`.
+- `CacheOptions` is a Pydantic class for the `cache_options` argument of an evaluator, with the
+  fields `table_name`, `delta` and `auto_update`. The values are checked when the options are
+  created. A dictionary with the same keys is still accepted. There is a tutorial notebook about
+  the cache in the new Tutorials section of the documentation.
 - The cache works with array variables and array responses. They are stored unrolled, with a
   column for each element, named like `arr[0,1]`. Surrogate models with array variables can use a cache.
 - `fixed_mask(variable)` and `is_fixed(variable)` give one rule for fixed variables in all of
@@ -45,6 +49,10 @@ The release notes of Standard Evaluator. They are generated from the
 
 ### Changed
 
+- The options of the cache are checked. An unknown option, a negative `delta`, or a `table_name`
+  that is not a plain identifier (letters, digits and underscores, not starting with a digit) raises a
+  `ValueError` when the evaluator is created. Before, an unknown option raised a `TypeError`, and the
+  table name was not checked.
 - `get_cache()` returns a column for each element of an array variable or response, such as
   `arr[0,1]`. Evaluators without arrays are not affected.
 - A variable is fixed when its lower bound equals its upper bound **exactly**. Before, a tolerance of

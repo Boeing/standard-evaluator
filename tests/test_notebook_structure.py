@@ -24,17 +24,26 @@ _NEW_NOTEBOOKS = [
     "array_variables.ipynb",
     "benchmark_problems.ipynb",
     "evaluator_interface.ipynb",
+]
+
+# Path to the tutorials directory and its notebooks. They follow the same rules
+_TUTORIALS_DIR = Path(__file__).parent.parent / "docs" / "source" / "tutorials"
+_TUTORIAL_NOTEBOOKS = [
     "evaluator_cache.ipynb",
 ]
 
+_ALL_NOTEBOOKS = [_DEMOS_DIR / name for name in _NEW_NOTEBOOKS] + [
+    _TUTORIALS_DIR / name for name in _TUTORIAL_NOTEBOOKS
+]
 
-def _load_notebook(filename: str) -> dict:
+
+def _load_notebook(path: Path) -> dict:
     """Load and parse a notebook JSON file."""
-    with open(_DEMOS_DIR / filename, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
-@pytest.mark.parametrize("notebook_name", _NEW_NOTEBOOKS)
+@pytest.mark.parametrize("notebook_name", _ALL_NOTEBOOKS, ids=lambda path: path.name)
 def test_first_cell_is_markdown_with_level1_heading(notebook_name):
     """Each notebook starts with a markdown cell containing a level-1 heading.
 
@@ -57,7 +66,7 @@ def test_first_cell_is_markdown_with_level1_heading(notebook_name):
     )
 
 
-@pytest.mark.parametrize("notebook_name", _NEW_NOTEBOOKS)
+@pytest.mark.parametrize("notebook_name", _ALL_NOTEBOOKS, ids=lambda path: path.name)
 def test_first_cell_has_overview_paragraph(notebook_name):
     """Each notebook has an overview paragraph in the first markdown cell.
 
@@ -76,7 +85,7 @@ def test_first_cell_has_overview_paragraph(notebook_name):
     )
 
 
-@pytest.mark.parametrize("notebook_name", _NEW_NOTEBOOKS)
+@pytest.mark.parametrize("notebook_name", _ALL_NOTEBOOKS, ids=lambda path: path.name)
 def test_no_consecutive_code_cells(notebook_name):
     """No two adjacent cells are both code cells.
 
