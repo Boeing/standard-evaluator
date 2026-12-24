@@ -13,6 +13,15 @@ with the in-memory cache and the database of that evaluator.
 
 .. autofunction:: standard_evaluator.utilities.add_sites_to_cache
 
+Removing sites with missing responses
+-------------------------------------
+
+A site with missing responses is returned as it is by an evaluator with a cache. Use
+:func:`~standard_evaluator.utilities.drop_na_sites_from_cache` to delete these sites, so that they
+are evaluated again. An evaluator with a cache also has the method ``drop_na_from_cache``.
+
+.. autofunction:: standard_evaluator.utilities.drop_na_sites_from_cache
+
 Fixed variables
 ---------------
 

@@ -14,7 +14,14 @@ The release notes of Standard Evaluator. They are generated from the
   of a partly fixed array are constants of the model. The argument `names` selects responses by
   name, and an array response returns all of its elements. For models without arrays nothing changes.
 - `add_sites_to_cache(sites, opt_problem, db_name)` adds sites with known responses to the SQLite
-  cache of an evaluator. An evaluator with a cache also has `add_to_cache(sites)`.
+  cache of an evaluator. An evaluator with a cache also has `add_to_cache(sites)`. A site that is
+  already in the cache is skipped. With `overwrite=True` its responses are replaced, and the last of
+  several duplicates wins.
+- `drop_na_sites_from_cache(opt_problem, db_name, how="any")` deletes sites with missing responses
+  from the cache, so that they are evaluated again. `how="all"` only deletes sites where all
+  responses are missing. An evaluator with a cache also has `drop_na_from_cache(how="any")`.
+- The cache works with array variables and array responses. They are stored unrolled, with a
+  column for each element, named like `arr[0,1]`. Surrogate models with array variables can use a cache.
 - `fixed_mask(variable)` and `is_fixed(variable)` give one rule for fixed variables in all of
   Standard Evaluator. `get_element_bounds(variable)` gives the bounds of each element of a variable.
 - `check_opt_prob` is now in `standard_evaluator.utilities`.
@@ -38,6 +45,8 @@ The release notes of Standard Evaluator. They are generated from the
 
 ### Changed
 
+- `get_cache()` returns a column for each element of an array variable or response, such as
+  `arr[0,1]`. Evaluators without arrays are not affected.
 - A variable is fixed when its lower bound equals its upper bound **exactly**. Before, a tolerance of
   `1e-12` was used in some places. Bounds that differ by less than `1e-12` are now free.
 - The categories of a `CategoricalVariable` must be unique. Repeated categories raise a `ValueError`.
