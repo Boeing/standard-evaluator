@@ -66,6 +66,8 @@ from standard_evaluator.utilities.opt_problem_utility import (
     get_opt_problem_constant_vars,
 )
 
+from standard_evaluator.utilities.cache_utility import add_sites_to_cache
+
 
 __all__ = [
     "unique_names",
@@ -98,4 +100,5 @@ __all__ = [
     "compress_whitespace",
     "res_element_to_string",
     "get_opt_problem_constant_vars",
+    "add_sites_to_cache",
 ]

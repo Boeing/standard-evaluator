@@ -1,10 +1,19 @@
 import sqlite3
 from typing import Callable
 
-import numpy as np
 import pandas as pd
 
 from standard_evaluator.utilities import concat_w_empty
+from standard_evaluator.utilities.cache_utility import (
+    _append_new_rows,
+    _check_supported_types,
+    _check_variables_not_nan,
+    _find_new_sites,
+    _get_cache_dtypes,
+    _prepare_sites,
+    _read_cache_table,
+    squared_distances,
+)
 from standard_evaluator.problem import OptProblem
 
 
@@ -50,17 +59,7 @@ class cacher:
         self._num_dependent = len(self._responses)
 
         # Build dtypes dict with proper pandas dtypes
-        self._dtypes = {}
-        var_resp_list = self._opt_problem.variables + self._opt_problem.responses
-        for var in var_resp_list:
-            if var.class_type == "cat":
-                self._dtypes[var.name] = pd.CategoricalDtype(
-                    categories=var.bounds, ordered=True
-                )
-            elif var.class_type == "int":
-                self._dtypes[var.name] = "Int64"
-            else:
-                self._dtypes[var.name] = "float64"
+        self._dtypes = _get_cache_dtypes(self._opt_problem)
 
         # Variables used to decide if two sites are duplicates. Categorical
         # variables must match exactly, all others contribute to the distance.
@@ -186,7 +185,10 @@ class cacher:
             self._connection.commit()
 
             # Update local cache
-            self._cache = concat_w_empty([self._cache, need_to_eval])
+            # The index must stay unique, because cached rows are looked up by label
+            self._cache = concat_w_empty([self._cache, need_to_eval]).reset_index(
+                drop=True
+            )
 
             # Update input dataframe with response values
             sites.loc[not_cached, self._responses] = need_to_eval.loc[:, self._responses]
@@ -204,14 +206,53 @@ class cacher:
         Returns:
             Squared distances, indexed like the cache.
         """
-        distances = pd.Series(0.0, index=self._cache.index)
-        for name in self._numeric_vars:
-            diff = self._cache[name].astype(float) - float(site[name])
-            distances = distances + diff**2
-        for name in self._cat_vars:
-            different = self._cache[name].astype(object) != site[name]
-            distances[different.to_numpy()] = np.inf
-        return distances
+        return squared_distances(
+            self._cache, site, self._numeric_vars, self._cat_vars
+        )
+
+    def add_sites(self, sites: pd.DataFrame) -> int:
+        """Add sites with known responses to the cache.
+
+        The sites are written to the database and to the in-memory cache, so
+        the evaluator uses them at once. A site is skipped if a cached site, or
+        an earlier row of ``sites``, is a duplicate (see ``delta`` in
+        :meth:`__init__`). The first responses are kept. All checks run before
+        anything is written, so a failed check adds no rows.
+
+        Args:
+            sites: DataFrame with a column for every variable and every
+                response. Extra columns are ignored and the DataFrame is not
+                changed. A response may be NaN. Then the evaluator returns NaN
+                for that site and does not evaluate it.
+
+        Returns:
+            The number of rows that were written.
+
+        Raises:
+            TypeError: If ``sites`` is not a DataFrame.
+            ValueError: If a column is missing, a value cannot be converted to
+                the type of its variable, a variable is NaN, or a variable or
+                response is not of type float, int or categorical.
+        """
+        _check_supported_types(self._opt_problem)
+
+        # Read database if auto update is enabled
+        if self._auto_update:
+            self._read_db()
+
+        prepared = _prepare_sites(sites, self._opt_problem, self._dtypes)
+        _check_variables_not_nan(prepared, self._variables)
+
+        is_new = _find_new_sites(
+            prepared, self._cache, self._numeric_vars, self._cat_vars, self._delta
+        )
+        new_rows = prepared.loc[is_new]
+        if new_rows.empty:
+            return 0
+
+        _append_new_rows(self._connection, self._table_name, new_rows)
+        self._cache = concat_w_empty([self._cache, new_rows]).reset_index(drop=True)
+        return len(new_rows)
 
     def get_cache(self) -> pd.DataFrame:
         """Return a copy of the current cache."""
@@ -221,13 +262,9 @@ class cacher:
         """Read cached sites from the database and apply correct dtypes."""
         # Read database and convert column types. This is really only needed
         # with mixed column types. Especially categorical columns
-        df = pd.read_sql(f"SELECT * FROM {self._table_name}", self._connection)
-        for col, dtype in self._dtypes.items():
-            if isinstance(dtype, pd.CategoricalDtype):
-                df[col] = pd.Categorical(df[col], categories=dtype.categories, ordered=dtype.ordered)
-            else:
-                df[col] = df[col].astype(dtype)
-        self._cache = df
+        self._cache = _read_cache_table(
+            self._connection, self._table_name, self._dtypes
+        )
 
     def __del__(self):
         # Close connection to database

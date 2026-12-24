@@ -181,8 +181,11 @@ class Evaluator(ABC):
         cache : str, optional
             Path to SQLite database where cached sites are stored, by default None.
             Enabling this option will also make the
-            ``get_cache`` function available. This funtion will allow you access
-            the sites that are currently defined in the cache.
+            ``get_cache`` and ``add_to_cache`` functions available.
+            ``get_cache`` gives you access to the sites that are currently
+            defined in the cache. ``add_to_cache(sites)`` adds sites with known
+            responses (a DataFrame with all variable and response columns) to
+            the cache, and returns the number of sites that were added.
         cache_options : dict, optional
             Options to modify caching behavior, by default None. The below
             options are available:
@@ -274,6 +277,7 @@ class Evaluator(ABC):
                 **options,
             )
             self.get_cache = self._evaluate.get_cache
+            self.add_to_cache = self._evaluate.add_sites
 
         # Wrap _evaluate with logging if logging is True
         if logging:
