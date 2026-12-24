@@ -18,6 +18,7 @@ import standard_evaluator as se
 import standard_evaluator.utilities as utils
 
 from standard_evaluator.evaluators.decorators.cache import cacher
+from standard_evaluator.utilities.cache_utility import CacheOptions
 from standard_evaluator.evaluators.decorators.site_logger import site_logger
 from standard_evaluator.problem import ArrayVariable, OptProblem
 from standard_evaluator.converters import (
@@ -247,7 +248,7 @@ class Evaluator(ABC):
         name: str = None,
         comp_cost: float = 100,
         cache: str = None,
-        cache_options: dict = None,
+        cache_options: Optional[Union[CacheOptions, dict]] = None,
         logging: bool = False,
         interface: EvaluatorInfo = None,
         opt_problem: OptProblem = None,
@@ -278,9 +279,11 @@ class Evaluator(ABC):
             ``drop_na_from_cache(how="any")`` deletes sites with missing
             responses, so that they are evaluated again. With ``how="all"`` only
             sites where all responses are missing are deleted.
-        cache_options : dict, optional
-            Options to modify caching behavior, by default None. The below
-            options are available:
+        cache_options : CacheOptions or dict, optional
+            Options to modify caching behavior, by default None. Use a
+            :class:`~standard_evaluator.utilities.CacheOptions` instance, or a
+            dictionary with the same keys. The values are checked, and an unknown
+            option raises a ``ValueError``. The below options are available:
 
             - ``table_name`` (str): Name of table in database where sites are stored,
               by default 'Design_Data'
@@ -360,13 +363,14 @@ class Evaluator(ABC):
 
         # Wrap _evaluate with caching if cache is provided
         if cache not in (None, ""):
-            options = cache_options if cache_options is not None else {}
+            # A dictionary is converted to CacheOptions, which checks the values
+            options = CacheOptions.coerce(cache_options)
             org_evaluate = self._evaluate
             self._evaluate = cacher(
                 org_evaluate,
                 opt_problem=self._opt_problem,
                 db_name=cache,
-                **options,
+                **options.model_dump(),
             )
             self.get_cache = self._evaluate.get_cache
             self.add_to_cache = self._evaluate.add_sites

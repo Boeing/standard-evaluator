@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
+from pydantic import BaseModel, ConfigDict, Field
 
 from standard_evaluator.problem import ArrayVariable, OptProblem
 from standard_evaluator.utilities.se_arrays import generate_names
@@ -25,6 +26,70 @@ from standard_evaluator.utilities.utility import concat_w_empty
 _SUPPORTED_CLASS_TYPES = ("float", "int", "cat", "floatarray")
 _TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _ROWID_COLUMN = "__rowid__"
+
+
+class CacheOptions(BaseModel):
+    """Options of the cache of an evaluator.
+
+    Pass an instance as the ``cache_options`` argument of an evaluator. A
+    dictionary with the same keys is accepted as well and is converted to this
+    class. The values are checked when the options are created, so a misspelled
+    option or an invalid value fails at once.
+
+    Example:
+        >>> options = CacheOptions(delta=1e-6, auto_update=True)
+        >>> evaluator = MyEvaluator(opt_problem=problem, cache="cache.db",
+        ...                         cache_options=options)  # doctest: +SKIP
+    """
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+    table_name: str = Field(
+        default="Design_Data",
+        pattern=_TABLE_NAME_RE.pattern,
+        description="Name of the table in the database where the sites are stored. "
+        "Use letters, digits and underscores, and do not start with a digit.",
+    )
+    delta: float = Field(
+        default=1e-8,
+        ge=0.0,
+        allow_inf_nan=False,
+        description="Unscaled distance used to determine if two sites are duplicate. "
+        "Sites that are closer than this on the float and int variables, and have "
+        "equal categorical values, are the same site.",
+    )
+    auto_update: bool = Field(
+        default=False,
+        description="When True the database is read again before evaluating sites. "
+        "This is useful if another process modifies the database concurrently.",
+    )
+
+    @classmethod
+    def coerce(cls, value: "Optional[object]") -> "CacheOptions":
+        """Turn the ``cache_options`` argument of an evaluator into ``CacheOptions``.
+
+        Args:
+            value: ``None`` for the defaults, a ``CacheOptions`` instance, or a
+                dictionary with option names as keys.
+
+        Returns:
+            The options.
+
+        Raises:
+            TypeError: If ``value`` is none of these.
+            pydantic.ValidationError: If an option is unknown or invalid. It is
+                a subclass of ``ValueError``.
+        """
+        if value is None:
+            return cls()
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, dict):
+            return cls.model_validate(value)
+        raise TypeError(
+            "cache_options must be a CacheOptions instance, a dictionary or None. "
+            f"Received a {type(value).__name__} instead."
+        )
 
 
 # ----------------------------------------------------------------------------
@@ -610,6 +675,7 @@ def add_sites_to_cache(
             than the ``opt_problem``.
     """
     _validate_table_name(table_name)
+    CacheOptions(table_name=table_name, delta=delta)  # checks the delta
     _check_supported_types(opt_problem)
     dtypes = _get_cache_dtypes(opt_problem)
     variable_names = _unrolled_names(opt_problem.variables)

@@ -19,6 +19,7 @@ from standard_evaluator.utilities import (
     remove_duplicates,
     get_opt_problem_constant_vars,
     fixed_mask,
+    CacheOptions,
     generate_names,
     unroll_names_using_variables,
     unroll_data_frame_using_variables,
@@ -390,7 +391,7 @@ class SurrogateModel(NumpyEvaluator):
         name: Optional[str] = None,
         comp_cost: float = 100,
         cache: str = None,
-        cache_options: dict = None,
+        cache_options: Optional[Union[CacheOptions, dict]] = None,
         logging: bool = False,
         interface: EvaluatorInfo = None,
         opt_problem: OptProblem = None,
@@ -408,7 +409,8 @@ class SurrogateModel(NumpyEvaluator):
                 the model type name.
             comp_cost: Computational cost estimate. Defaults to 100.
             cache: Path to SQLite database for cached sites.
-            cache_options: Options to modify caching behavior.
+            cache_options: Options to modify caching behavior, as a
+                ``CacheOptions`` instance or a dictionary.
             logging: When True the evaluator keeps track of every site.
             interface: EvaluatorInfo defining inputs and outputs.
             opt_problem: OptProblem defining the optimization problem.

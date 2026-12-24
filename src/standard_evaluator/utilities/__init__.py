@@ -68,6 +68,7 @@ from standard_evaluator.utilities.opt_problem_utility import (
 )
 
 from standard_evaluator.utilities.cache_utility import (
+    CacheOptions,
     add_sites_to_cache,
     drop_na_sites_from_cache,
 )
@@ -109,6 +110,7 @@ __all__ = [
     "compress_whitespace",
     "res_element_to_string",
     "get_opt_problem_constant_vars",
+    "CacheOptions",
     "add_sites_to_cache",
     "drop_na_sites_from_cache",
     "fixed_mask",

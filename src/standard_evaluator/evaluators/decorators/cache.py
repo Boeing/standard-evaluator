@@ -6,6 +6,7 @@ import pandas as pd
 
 from standard_evaluator.utilities import concat_w_empty
 from standard_evaluator.utilities.cache_utility import (
+    CacheOptions,
     _append_new_rows,
     _apply_changes,
     _check_supported_types,
@@ -85,6 +86,16 @@ class cacher:
             auto_update: When True the database will be re-read before
                 evaluating sites. Defaults to False.
         """
+        # Check the options. This also validates the table name, which is used in SQL
+        options = CacheOptions(
+            table_name=table_name, delta=delta, auto_update=auto_update
+        )
+        table_name, delta, auto_update = (
+            options.table_name,
+            options.delta,
+            options.auto_update,
+        )
+
         self._func = func
         self._opt_problem = opt_problem
         self._input_vars = list(self._opt_problem.variables)
