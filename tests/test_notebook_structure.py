@@ -24,6 +24,7 @@ _NEW_NOTEBOOKS = [
     "array_variables.ipynb",
     "benchmark_problems.ipynb",
     "evaluator_interface.ipynb",
+    "evaluator_cache.ipynb",
 ]
 
 

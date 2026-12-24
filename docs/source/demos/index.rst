@@ -26,6 +26,14 @@ Evaluator Types
    ExecutableEvaluator
    benchmark_problems
 
+Caching
+-------
+
+.. toctree::
+   :maxdepth: 1
+
+   evaluator_cache
+
 Surrogate Models
 ----------------
 

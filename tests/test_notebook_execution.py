@@ -26,6 +26,7 @@ BASE_NOTEBOOKS = [
     "benchmark_problems.ipynb",
     "evaluator_interface.ipynb",
     "surrogate_replacement_workflow.ipynb",
+    "evaluator_cache.ipynb",
 ]
 
 # Notebooks requiring optional dependencies
