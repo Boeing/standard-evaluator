@@ -195,3 +195,72 @@ class TestScalarVariables:
         evaluator(sites)
         assert sites["y"].tolist() == [2.0, 4.0]
         assert evaluator.evaluated == [2]
+
+
+class ArrayResponseEvaluator(Evaluator):
+    """y = 2 x, vec = [x, 3 x]. Only the responses in ``names`` are written."""
+
+    def _evaluate(self, sites: pd.DataFrame, **kwargs) -> None:
+        names = kwargs.get("names")
+        x = sites["x"].to_numpy(dtype=float)
+        if names is None or "y" in names:
+            sites["y"] = 2.0 * x
+        if names is None or "vec" in names:
+            column = np.empty(len(sites), dtype=object)
+            for position, value in enumerate(x):
+                column[position] = np.array([value, 3.0 * value])
+            sites["vec"] = column
+
+
+def _array_response_problem() -> OptProblem:
+    return OptProblem(
+        name="array_response",
+        variables=[FloatVariable(name="x", bounds=(2.0, 2.0)), IntVariable(name="n", bounds=(0, 5))],
+        responses=[
+            FloatVariable(name="y", bounds=(-np.inf, np.inf)),
+            ArrayVariable(name="vec", shape=(2,), bounds=(-np.inf, np.inf)),
+        ],
+        objectives=["y"],
+        constraints=[],
+    )
+
+
+class TestArrayResponsesWithFixedVariables:
+    def test_invalid_row_gets_nan_array(self):
+        evaluator = ArrayResponseEvaluator(opt_problem=_array_response_problem())
+        sites = pd.DataFrame({"x": [2.0, 3.0, 2.0], "n": [1, 1, 2]})
+
+        evaluator(sites)
+
+        assert sites["y"].iloc[0] == 4.0
+        assert np.isnan(sites["y"].iloc[1])
+        np.testing.assert_array_equal(sites["vec"].iloc[0], [2.0, 6.0])
+        assert sites["vec"].iloc[1].shape == (2,)
+        assert np.isnan(sites["vec"].iloc[1]).all()
+        np.testing.assert_array_equal(sites["vec"].iloc[2], [2.0, 6.0])
+
+    def test_all_rows_valid(self):
+        evaluator = ArrayResponseEvaluator(opt_problem=_array_response_problem())
+        sites = pd.DataFrame({"x": [2.0, 2.0], "n": [1, 2]})
+        evaluator(sites)
+        assert sites["y"].tolist() == [4.0, 4.0]
+        assert all(value.shape == (2,) for value in sites["vec"])
+
+    def test_names_with_all_rows_valid(self):
+        # Only the requested response is evaluated and returned
+        evaluator = ArrayResponseEvaluator(opt_problem=_array_response_problem())
+        sites = pd.DataFrame({"x": [2.0, 2.0], "n": [1, 2]})
+
+        evaluator(sites, names=["y"])
+
+        assert sites["y"].tolist() == [4.0, 4.0]
+        assert "vec" not in sites.columns
+
+    def test_names_for_array_response_with_an_invalid_row(self):
+        evaluator = ArrayResponseEvaluator(opt_problem=_array_response_problem())
+        sites = pd.DataFrame({"x": [2.0, 3.0], "n": [1, 1]})
+
+        evaluator(sites, names=["vec"])
+
+        np.testing.assert_array_equal(sites["vec"].iloc[0], [2.0, 6.0])
+        assert np.isnan(sites["vec"].iloc[1]).all()

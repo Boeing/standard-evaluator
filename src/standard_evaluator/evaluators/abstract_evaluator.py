@@ -19,7 +19,7 @@ import standard_evaluator.utilities as utils
 
 from standard_evaluator.evaluators.decorators.cache import cacher
 from standard_evaluator.evaluators.decorators.site_logger import site_logger
-from standard_evaluator.problem import OptProblem
+from standard_evaluator.problem import ArrayVariable, OptProblem
 from standard_evaluator.converters import (
     opt_problem_to_evaluator_info,
     evaluator_info_to_opt_problem,
@@ -57,6 +57,45 @@ class ValidInputs(BaseModel):
         if v is None:
             return 1
         return v
+
+
+def _object_column(sites: pd.DataFrame, name: str) -> np.ndarray:
+    """Copy a column into an object array that can hold an array in each row."""
+    column = np.empty(len(sites), dtype=object)
+    if name in sites.columns:
+        for position, value in enumerate(sites[name]):
+            column[position] = value
+    return column
+
+
+def _set_rows_to_nan(
+    sites: pd.DataFrame, rows: np.ndarray, name: str, shape: Optional[Tuple[int, ...]]
+) -> None:
+    """Set a response to NaN for the given rows. Array responses get NaN arrays."""
+    if shape is None:
+        sites.loc[rows, name] = np.nan
+        return
+    column = _object_column(sites, name)
+    for position in np.flatnonzero(rows):
+        column[position] = np.full(shape, np.nan)
+    sites[name] = column
+
+
+def _assign_rows(
+    sites: pd.DataFrame,
+    rows: np.ndarray,
+    name: str,
+    values: pd.Series,
+    shape: Optional[Tuple[int, ...]],
+) -> None:
+    """Copy the evaluated values of a response into the given rows of ``sites``."""
+    if shape is None:
+        sites.loc[rows, name] = values
+        return
+    column = _object_column(sites, name)
+    for position, value in zip(np.flatnonzero(rows), values):
+        column[position] = value
+    sites[name] = column
 
 
 def _rows_with_fixed_values(
@@ -400,9 +439,15 @@ class Evaluator(ABC):
             invalid_rows = (
                 ~mask
             )  # this is inverse of mask which is True for invalid rows
+            # An array response holds an array in each row, and gets NaN arrays
+            array_shapes = {
+                var.name: var.shape
+                for var in self._opt_problem.responses
+                if isinstance(var, ArrayVariable)
+            }
             if invalid_rows.any():
                 for output in self.outputs:
-                    sites.loc[invalid_rows, output] = np.nan
+                    _set_rows_to_nan(sites, invalid_rows, output, array_shapes.get(output))
 
             # Evaluate only valid rows
             valid_sites = sites.loc[mask].copy()
@@ -411,9 +456,13 @@ class Evaluator(ABC):
             self._evaluate(valid_sites, **kwargs)
 
             # Update original sites DataFrame with evaluated results
-            # For each output column, update only the rows where mask is True
+            # For each output column, update only the rows where mask is True.
+            # With the names argument only the requested responses are evaluated.
             for output in self.outputs:
-                sites.loc[mask, output] = valid_sites[output]
+                if output in valid_sites.columns:
+                    _assign_rows(
+                        sites, mask, output, valid_sites[output], array_shapes.get(output)
+                    )
         else:
             # Make sure the data types for all columns are set correctly
             utils.apply_types_from_evaluator_info(sites, self.interface)
