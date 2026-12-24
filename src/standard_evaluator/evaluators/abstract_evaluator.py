@@ -294,8 +294,12 @@ class Evaluator(ABC):
               another process is modifying the database concurrently.
         logging : bool, optional
             When set to True the evaluator will keep track of every site that is
-            passed to it, by default False. The logged sites can be access
-            through the ``get_log`` function.
+            passed to it, by default False. The logged sites can be accessed
+            through the ``get_log`` function. Array variables and responses are
+            logged as arrays, with one array in each cell. The log has its own
+            copy of the arrays. Use ``get_log(unrolled=True)`` to get a column
+            for each element, named like ``arr[0,1]``, for example to save the
+            log to a CSV file.
         """
         self._name = type(self).__name__
         if name is not None and name != self._name:
@@ -379,7 +383,7 @@ class Evaluator(ABC):
         # Wrap _evaluate with logging if logging is True
         if logging:
             org_evaluate = self._evaluate
-            self._evaluate = site_logger(org_evaluate)
+            self._evaluate = site_logger(org_evaluate, opt_problem=self._opt_problem)
             self.get_log = self._evaluate.get_log     
         
 

@@ -32,10 +32,15 @@ The release notes of Standard Evaluator. They are generated from the
 - `SurrogateModel._opt_problem_class()` lets a model subclass use its own `OptProblem` subclass, so
   that extra fields survive `to_dict()` and `from_dict()`.
 - `Evaluator.evaluate_gradient` works with array variables.
+- The site log (`logging=True`) works with array variables and array responses. The log has its own
+  copy of the arrays, and `get_log(unrolled=True)` returns a column for each element, named like
+  `arr[0,1]`, which can be saved to a CSV file.
 
 ### Fixed
 
 - `PolynomialModel.from_dict` and `get_response_models` return an object of the class of the caller.
+- Changing an array after a call, or an array in the result of `get_log()`, no longer changes the
+  site log. Before, the log kept references to the arrays.
 - A surrogate model with a cache can be called with the `names` argument. The cache stores all
   responses of a site. Cached evaluators with categorical variables no longer fail.
 - A fully fixed array variable no longer fails in `Evaluator.__call__`, and only the fixed
