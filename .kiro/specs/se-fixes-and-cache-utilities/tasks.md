@@ -53,9 +53,10 @@ Rules for all tasks:
 Differences from the design, and findings for the maintainers:
 
 1. **`fixed_mask` needs finite bounds.** Bounds `(inf, inf)` and NaN bounds are never fixed.
-2. **Surrogate models do not support `ArrayVariable`.** `PolynomialModel(...)` with an array variable fails in `remove_duplicates` (`unhashable type: 'numpy.ndarray'`) before `get_opt_problem_constant_vars` is reached. Not changed in this work.
-3. **`Evaluator.evaluate_gradient` fails for array-valued input columns.** `_compute_signature` hashes the DataFrame with `pd.util.hash_pandas_object`, which cannot hash arrays. `_get_partials_by_central_difference` works and is tested. Not changed.
-4. **`ArrayVariable.serialize_bounds` checks the lower bound twice.** `np.all(np.isinf(bounds[0])) & np.all(np.isinf(bounds[0]))` drops an upper bound when all lower bounds are infinite. Not changed.
+2. **Surrogate models did not support `ArrayVariable`.** Fixed in a follow-up commit (`119c3ac`). The models keep arrays in the DataFrame and work on the elements of the arrays: `nind`, `ndep`, `nonconstant_variables`, `flat_inputs`, `flat_outputs`. Fixed elements of a partly fixed array are constants.
+3. **`Evaluator.evaluate_gradient` failed for array-valued input columns.** Fixed in a follow-up commit (`662737c`). `_compute_signature` falls back to hashing shape, dtype and bytes of the arrays.
+4. **`ArrayVariable.serialize_bounds` checked the lower bound twice.** Fixed in a follow-up commit (`b05133e`). Uniform bounds are now stored as Python floats, because NumPy scalars could not be read back.
+   Two related defects were found and fixed on the way: `Evaluator.__call__` wrote scalar NaN into array responses for sites that do not match the fixed values, and it raised a `KeyError` for `names` with fixed variables (`5781115`).
 5. **`check_opt_prob` accepts comma indices.** SE names array elements `ra[1,2]`, so `_split_element_name` accepts `ra[1,2]` and `ra[1][2]`. An index outside of the shape, an array response without an index, and a categorical response in a constraint raise `ValueError`.
 6. **Cache index.** `cacher.__call__` now resets the cache index after appending, because cached rows are looked up by label and the index could contain duplicates.
 7. **`get_constant_vars`** (unused legacy function in `utilities/utility.py`) also uses the exact rule now.
