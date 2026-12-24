@@ -19,6 +19,7 @@ from standard_evaluator.surrogate_models.abstract_model import SurrogateModel
 from standard_evaluator.problem import OptProblem
 from standard_evaluator.evaluator import EvaluatorInfo
 from standard_evaluator.utilities import get_element_bounds
+from standard_evaluator.utilities.option_merge import get_model_fields
 
 
 class AbstractSmtModelParameters(BaseModel):
@@ -475,7 +476,7 @@ class AbstractSmtModel(SurrogateModel):
         else:
             # Legacy format — individual keys stored at top level
             # Collect any keys that match options fields
-            options_fields = set(options_cls.model_fields.keys())
+            options_fields = set(get_model_fields(options_cls).keys())
             old_options_data = {}
             for key in info:
                 if key in options_fields:

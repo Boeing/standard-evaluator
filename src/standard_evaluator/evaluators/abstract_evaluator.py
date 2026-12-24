@@ -32,7 +32,7 @@ from standard_evaluator.utilities.mapping import (
     flatten_items_to_arrays,
     compress_whitespace,
 )
-from standard_evaluator.utilities.option_merge import combine_instances
+from standard_evaluator.utilities.option_merge import combine_instances, get_model_fields
 
 
 class _EmptyOptions(BaseModel):
@@ -920,7 +920,7 @@ class Evaluator(ABC):
         set[str]
             Names of all fields in the options model.
         """
-        return set(cls._define_options().model_fields.keys())
+        return set(get_model_fields(cls._define_options()).keys())
 
     def full_options(self) -> BaseModel:
         """Return all valid options for this evaluator instance.
@@ -943,7 +943,7 @@ class Evaluator(ABC):
         -------
         set[str]
         """
-        return set(type(self.full_options()).model_fields.keys())
+        return set(get_model_fields(type(self.full_options())).keys())
 
     def lookup_option_value(self, name: str) -> Any:
         """Look up the current value of an option by name.
@@ -965,10 +965,10 @@ class Evaluator(ABC):
         KeyError
             If the name is not a known option.
         """
-        if name in type(self._options).model_fields:
+        if name in get_model_fields(type(self._options)):
             return getattr(self._options, name)
         full = self.full_options()
-        if name in type(full).model_fields:
+        if name in get_model_fields(type(full)):
             return getattr(full, name)
         raise KeyError(f"KeyError: key not found: {name}")
 
