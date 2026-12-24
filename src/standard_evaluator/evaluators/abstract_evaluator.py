@@ -265,12 +265,19 @@ class Evaluator(ABC):
             Computational cost estimate. Defaults to 100.
         cache : str, optional
             Path to SQLite database where cached sites are stored, by default None.
-            Enabling this option will also make the
-            ``get_cache`` and ``add_to_cache`` functions available.
+            Enabling this option will also make the ``get_cache``,
+            ``add_to_cache`` and ``drop_na_from_cache`` functions available.
             ``get_cache`` gives you access to the sites that are currently
-            defined in the cache. ``add_to_cache(sites)`` adds sites with known
+            defined in the cache. Array variables are unrolled, with a column
+            for each element, named like ``arr[0,1]``.
+            ``add_to_cache(sites, overwrite=False)`` adds sites with known
             responses (a DataFrame with all variable and response columns) to
-            the cache, and returns the number of sites that were added.
+            the cache. A site that is already in the cache is skipped, unless
+            ``overwrite`` is True, which replaces its responses. It returns
+            the number of rows that were written.
+            ``drop_na_from_cache(how="any")`` deletes sites with missing
+            responses, so that they are evaluated again. With ``how="all"`` only
+            sites where all responses are missing are deleted.
         cache_options : dict, optional
             Options to modify caching behavior, by default None. The below
             options are available:
@@ -363,6 +370,7 @@ class Evaluator(ABC):
             )
             self.get_cache = self._evaluate.get_cache
             self.add_to_cache = self._evaluate.add_sites
+            self.drop_na_from_cache = self._evaluate.drop_na_sites
 
         # Wrap _evaluate with logging if logging is True
         if logging:

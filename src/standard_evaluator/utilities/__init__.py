@@ -67,7 +67,10 @@ from standard_evaluator.utilities.opt_problem_utility import (
     get_opt_problem_constant_vars,
 )
 
-from standard_evaluator.utilities.cache_utility import add_sites_to_cache
+from standard_evaluator.utilities.cache_utility import (
+    add_sites_to_cache,
+    drop_na_sites_from_cache,
+)
 
 from standard_evaluator.utilities.fixed_variables import fixed_mask, is_fixed
 
@@ -107,6 +110,7 @@ __all__ = [
     "res_element_to_string",
     "get_opt_problem_constant_vars",
     "add_sites_to_cache",
+    "drop_na_sites_from_cache",
     "fixed_mask",
     "is_fixed",
     "check_opt_prob",

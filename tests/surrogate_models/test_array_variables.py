@@ -443,6 +443,70 @@ class TestResponseModels:
         np.testing.assert_allclose(first, model.eval_np(flat))
 
 
+class TestCache:
+    """A surrogate model with array variables and a cache."""
+
+    @staticmethod
+    def _count_eval_np_calls(model) -> list:
+        calls = []
+        original = model.eval_np
+
+        def counting_eval_np(*args, **kwargs):
+            calls.append(len(args[0]))
+            return original(*args, **kwargs)
+
+        model.eval_np = counting_eval_np
+        return calls
+
+    def test_second_call_uses_the_cache(self, tmp_path):
+        problem = make_problem()
+        plain = make_model(problem)
+        cached = make_model(problem, cache=str(tmp_path / "cache.db"))
+        calls = self._count_eval_np_calls(cached)
+
+        first = new_inputs(problem)
+        cached(first)
+        assert calls == [4]
+
+        second = new_inputs(problem)
+        cached(second)
+        assert calls == [4]
+
+        reference = new_inputs(problem)
+        plain(reference)
+        np.testing.assert_allclose(
+            second["y"].to_numpy(dtype=float), reference["y"].to_numpy(dtype=float)
+        )
+        np.testing.assert_allclose(np.vstack(second["vec"]), np.vstack(reference["vec"]))
+        assert all(value.shape == (2,) for value in second["vec"])
+
+    def test_names_with_cache(self, tmp_path):
+        problem = make_problem()
+        cached = make_model(problem, cache=str(tmp_path / "cache.db"))
+        inputs = new_inputs(problem)
+        cached(inputs, names=["vec"])
+        _, vec_expected = expected(inputs)
+        np.testing.assert_allclose(np.vstack(inputs["vec"]), vec_expected, atol=1e-8)
+        # The cache stores all responses, unrolled
+        cache = cached.get_cache()
+        assert list(cache.columns) == [
+            "x", "arr[0]", "arr[1]", "y", "vec[0]", "vec[1]",
+        ]
+        assert not cache.isna().any(axis=None)
+
+    def test_add_to_cache_with_arrays(self, tmp_path):
+        problem = make_problem()
+        cached = make_model(problem, cache=str(tmp_path / "cache.db"))
+        calls = self._count_eval_np_calls(cached)
+        known = make_sites(problem, n=3, seed=11)
+        assert cached.add_to_cache(known) == 3
+
+        sites = known[["x", "arr"]].copy()
+        cached(sites)
+        assert calls == []
+        np.testing.assert_allclose(sites["y"].to_numpy(dtype=float), known["y"].to_numpy(dtype=float))
+
+
 smt = pytest.importorskip("smt")
 
 
