@@ -48,5 +48,6 @@ Contents
    theory/index
    demos/index
    reference/index
+   release_notes
    notes/index
 
