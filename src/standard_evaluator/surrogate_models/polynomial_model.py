@@ -248,8 +248,15 @@ class PolynomialModel(SurrogateModel):
         if not set(target_responses).issubset(set(self.outputs)):
             raise ValueError("Target responses must be contained in model responses.")
 
-        # Get response indices
-        target_indices = self.get_response_indices(target_responses)
+        # The restricted problem keeps the responses in the order of this model.
+        # The coefficients have to follow the same order.
+        filtered_responses = [
+            resp.name for resp in self.opt_problem.responses
+            if resp.name in target_responses
+        ]
+
+        # Get response indices. An array response has an index for each element.
+        target_indices = self.get_response_indices(filtered_responses)
 
         # Project coefficients to subspace
         ss_coefs = self.coefs[target_indices, :]
@@ -260,10 +267,6 @@ class PolynomialModel(SurrogateModel):
         ss_deg_exp = self.deg_exp
 
         # Build restricted opt problem
-        filtered_responses = [
-            resp.name for resp in self.opt_problem.responses
-            if resp.name in target_responses
-        ]
         ss_opt_problem = restrict_problem(
             full_problem=self.opt_problem, responses=filtered_responses
         )
@@ -310,9 +313,12 @@ class PolynomialModel(SurrogateModel):
             dict: Dictionary containing model type, problem, and info needed
                 to reproduce the model.
         """
+        # The sites are stored with a column for each element, so that array
+        # variables are stored as plain numbers
+        flat_sites = self._flat_sites
         return {
-            "sites": self._sites.to_dict(),
-            "sites_dtypes": convert_df_datatypes_to_list(self._sites.dtypes),
+            "sites": flat_sites.to_dict(),
+            "sites_dtypes": convert_df_datatypes_to_list(flat_sites.dtypes),
             "options": {
                 "degree": self.degree,
                 "coefficient_ordering": self.lookup_option_value(

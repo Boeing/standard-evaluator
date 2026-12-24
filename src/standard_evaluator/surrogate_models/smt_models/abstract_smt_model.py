@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from standard_evaluator.surrogate_models.abstract_model import SurrogateModel
 from standard_evaluator.problem import OptProblem
 from standard_evaluator.evaluator import EvaluatorInfo
+from standard_evaluator.utilities import get_element_bounds
 
 
 class AbstractSmtModelParameters(BaseModel):
@@ -81,10 +82,12 @@ def _options_to_smt_dict(
 
     # Handle xlimits
     if options.use_xlimits and opt_problem is not None:
+        # One row for each element. Array variables have a row for each entry
         xlimits = []
         for var in opt_problem.variables:
-            if nonconstant_variables is None or var.name in nonconstant_variables:
-                xlimits.append(list(var.bounds))
+            for element_name, lower, upper in get_element_bounds(var):
+                if nonconstant_variables is None or element_name in nonconstant_variables:
+                    xlimits.append([lower, upper])
         result["xlimits"] = np.array(xlimits)
 
     # Handle data_dir
@@ -399,7 +402,7 @@ class AbstractSmtModel(SurrogateModel):
         model_dict = {
             "name": self.name,
             "variables": self.nonconstant_variables,
-            "responses": self.outputs,
+            "responses": self.flat_outputs,
             "sites_input": self.sites_input.tolist(),
             "sites_output": self.sites_output.tolist(),
             "options": options_data,

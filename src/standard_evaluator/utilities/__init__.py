@@ -40,6 +40,7 @@ from standard_evaluator.utilities.problem_dict_utility import (
 
 from standard_evaluator.utilities.se_arrays import (
     generate_names,
+    get_element_bounds,
     unroll_data_frame,
     unroll_data_frame_using_variables,
     unroll_data_frame_numpy,
@@ -90,6 +91,7 @@ __all__ = [
     "update_bounds_to_optimizer_space",
     "update_bounds_to_design_space",
     "generate_names",
+    "get_element_bounds",
     "unroll_data_frame",
     "unroll_data_frame_using_variables",
     "unroll_data_frame_numpy",
