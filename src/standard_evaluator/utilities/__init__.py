@@ -70,6 +70,8 @@ from standard_evaluator.utilities.cache_utility import add_sites_to_cache
 
 from standard_evaluator.utilities.fixed_variables import fixed_mask, is_fixed
 
+from standard_evaluator.utilities.opt_problem_check import check_opt_prob
+
 
 __all__ = [
     "unique_names",
@@ -105,4 +107,5 @@ __all__ = [
     "add_sites_to_cache",
     "fixed_mask",
     "is_fixed",
+    "check_opt_prob",
 ]
