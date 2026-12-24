@@ -718,7 +718,21 @@ class Evaluator(ABC):
 
         # hash each row deterministically, include index by setting index=True
         # convert array of int64 hash values to bytes for cheap equality checks
-        hash_values = pd.util.hash_pandas_object(sites, index=True).values
+        try:
+            hash_values = pd.util.hash_pandas_object(sites, index=True).values
+        except TypeError:
+            # Array variables store a NumPy array in each cell and arrays cannot
+            # be hashed. Replace every array by its shape, dtype and raw bytes.
+            hashable_sites = sites.copy()
+            for column in hashable_sites.columns:
+                if hashable_sites[column].dtype == object:
+                    hashable_sites[column] = [
+                        (value.shape, value.dtype.str, value.tobytes())
+                        if isinstance(value, np.ndarray)
+                        else value
+                        for value in hashable_sites[column]
+                    ]
+            hash_values = pd.util.hash_pandas_object(hashable_sites, index=True).values
         return hash_values.tobytes()
 
     def _compute_or_get_partials(self, sites: pd.DataFrame, opt_problem: OptProblem) -> np.ndarray:

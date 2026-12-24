@@ -167,3 +167,67 @@ class TestGradientWithPartlyFixedArray:
         # Free elements are x (weight 1) and arr[1] (weight 2)
         assert partials.shape == (2, 1, 2)
         np.testing.assert_allclose(partials[:, 0, :], [[1.0, 2.0], [1.0, 2.0]], atol=1e-5)
+
+
+class TestEvaluateGradientWithArrayColumns:
+    """evaluate_gradient caches partials with a signature of the sites."""
+
+    @staticmethod
+    def _sites(second_value: float = 3.0) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "x": [1.0, 2.0],
+                "arr": [
+                    np.array([1.0, 2.0, 2.0]),
+                    np.array([1.0, second_value, 2.0]),
+                ],
+            }
+        )
+
+    def test_evaluate_gradient_with_array_variable(self):
+        problem = _partly_fixed_problem()
+        evaluator = WeightedEvaluator(opt_problem=problem)
+
+        gradient = evaluator.evaluate_gradient(self._sites(), problem)
+
+        assert gradient.shape == (2, 1, 2)
+        np.testing.assert_allclose(gradient[:, 0, :], [[1.0, 2.0], [1.0, 2.0]], atol=1e-5)
+
+    def test_evaluate_jacobian_with_array_variable(self):
+        problem = _partly_fixed_problem()
+        evaluator = WeightedEvaluator(opt_problem=problem)
+        jacobian = evaluator.evaluate_jacobian(self._sites(), problem)
+        # No constraints, so there are no rows
+        assert jacobian.shape == (2, 0, 2)
+
+    def test_same_sites_use_cached_partials(self):
+        problem = _partly_fixed_problem()
+        evaluator = WeightedEvaluator(opt_problem=problem)
+
+        evaluator.evaluate_gradient(self._sites(), problem)
+        evaluator.evaluate_gradient(self._sites(), problem)
+
+        assert evaluator.num_finite_difference_evals == 1
+
+    def test_changed_array_values_recompute_partials(self):
+        problem = _partly_fixed_problem()
+        evaluator = WeightedEvaluator(opt_problem=problem)
+
+        evaluator.evaluate_gradient(self._sites(3.0), problem)
+        evaluator.evaluate_gradient(self._sites(4.0), problem)
+
+        assert evaluator.num_finite_difference_evals == 2
+
+    def test_signature_changes_with_array_content(self):
+        evaluator = WeightedEvaluator(opt_problem=_partly_fixed_problem())
+        first = evaluator._compute_signature(self._sites(3.0))
+        same = evaluator._compute_signature(self._sites(3.0))
+        different = evaluator._compute_signature(self._sites(4.0))
+        assert first == same
+        assert first != different
+
+    def test_scalar_only_sites_still_use_the_pandas_hash(self):
+        evaluator = WeightedEvaluator(opt_problem=_partly_fixed_problem())
+        sites = pd.DataFrame({"x": [1.0, 2.0], "y": [3.0, 4.0]})
+        expected = pd.util.hash_pandas_object(sites, index=True).values.tobytes()
+        assert evaluator._compute_signature(sites) == expected
