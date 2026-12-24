@@ -731,6 +731,20 @@ class SurrogateModel(NumpyEvaluator):
         """
 
     @classmethod
+    def _opt_problem_class(cls) -> type[OptProblem]:
+        """Return the OptProblem class used to validate a stored ``opt_problem``.
+
+        A subclass whose OptProblem has extra fields overrides this method and
+        returns its own OptProblem subclass. Otherwise pydantic drops the extra
+        fields when the model is rebuilt with ``from_dict``.
+
+        Returns:
+            type[OptProblem]: The class used by ``_def_from_dict``. Defaults to
+            the Standard Evaluator ``OptProblem``.
+        """
+        return OptProblem
+
+    @classmethod
     @abstractmethod
     def _def_from_dict(cls, model_info: dict) -> "SurrogateModel":
         """Define how the model gets rebuilt from the provided model information.
