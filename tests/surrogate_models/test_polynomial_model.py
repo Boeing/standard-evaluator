@@ -1176,3 +1176,33 @@ class TestPolynomialModel:
             poly_fv_model.remove_constants(fact_fv_sites)
             == poly_model.remove_constants(fact_sites)
         )
+
+
+class _Mixin:
+    """A mixin that adds no behavior."""
+
+
+class _SubPolynomialModel(_Mixin, PolynomialModel):
+    """A subclass of PolynomialModel for the tests."""
+
+
+def test_from_dict_keeps_subclass(cantilever_beam_model):
+    opt_problem, sites = cantilever_beam_model
+    model = _SubPolynomialModel(
+        sites=sites.copy(),
+        options=PolynomialModelOptions(degree=1),
+        opt_problem=opt_problem,
+    )
+    restored = _SubPolynomialModel.from_dict(model.to_dict())
+    assert type(restored) is _SubPolynomialModel
+
+
+def test_get_response_models_keeps_subclass(cantilever_beam_model):
+    opt_problem, sites = cantilever_beam_model
+    model = _SubPolynomialModel(
+        sites=sites.copy(),
+        options=PolynomialModelOptions(degree=1),
+        opt_problem=opt_problem,
+    )
+    restricted = model.get_response_models([model.outputs[0]])
+    assert type(restricted) is _SubPolynomialModel

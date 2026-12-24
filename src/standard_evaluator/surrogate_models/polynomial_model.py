@@ -278,8 +278,8 @@ class PolynomialModel(SurrogateModel):
             )
         )
 
-        # Build projected polynomial model
-        ss_poly_model = PolynomialModel(
+        # Build projected polynomial model of the same class as this model
+        ss_poly_model = type(self)(
             sites=ss_sites,
             options=restricted_options,
             name=self.name,
@@ -409,7 +409,7 @@ class PolynomialModel(SurrogateModel):
         else:
             raise KeyError("model_dict must contain 'opt_problem' or 'problem' key")
 
-        poly_model = PolynomialModel(
+        poly_model = cls(
             sites=sites_df,
             options=options,
             opt_problem=model_opt_prob,
