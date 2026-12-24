@@ -18,8 +18,9 @@ import standard_evaluator as se
 import standard_evaluator.utilities as utils
 
 from standard_evaluator.evaluators.decorators.cache import cacher
+from standard_evaluator.utilities.cache_utility import CacheOptions
 from standard_evaluator.evaluators.decorators.site_logger import site_logger
-from standard_evaluator.problem import OptProblem
+from standard_evaluator.problem import ArrayVariable, OptProblem
 from standard_evaluator.converters import (
     opt_problem_to_evaluator_info,
     evaluator_info_to_opt_problem,
@@ -32,7 +33,7 @@ from standard_evaluator.utilities.mapping import (
     flatten_items_to_arrays,
     compress_whitespace,
 )
-from standard_evaluator.utilities.option_merge import combine_instances
+from standard_evaluator.utilities.option_merge import combine_instances, get_model_fields
 
 
 class _EmptyOptions(BaseModel):
@@ -57,6 +58,91 @@ class ValidInputs(BaseModel):
         if v is None:
             return 1
         return v
+
+
+def _object_column(sites: pd.DataFrame, name: str) -> np.ndarray:
+    """Copy a column into an object array that can hold an array in each row."""
+    column = np.empty(len(sites), dtype=object)
+    if name in sites.columns:
+        for position, value in enumerate(sites[name]):
+            column[position] = value
+    return column
+
+
+def _set_rows_to_nan(
+    sites: pd.DataFrame, rows: np.ndarray, name: str, shape: Optional[Tuple[int, ...]]
+) -> None:
+    """Set a response to NaN for the given rows. Array responses get NaN arrays."""
+    if shape is None:
+        sites.loc[rows, name] = np.nan
+        return
+    column = _object_column(sites, name)
+    for position in np.flatnonzero(rows):
+        column[position] = np.full(shape, np.nan)
+    sites[name] = column
+
+
+def _assign_rows(
+    sites: pd.DataFrame,
+    rows: np.ndarray,
+    name: str,
+    values: pd.Series,
+    shape: Optional[Tuple[int, ...]],
+) -> None:
+    """Copy the evaluated values of a response into the given rows of ``sites``."""
+    if shape is None:
+        sites.loc[rows, name] = values
+        return
+    column = _object_column(sites, name)
+    for position, value in zip(np.flatnonzero(rows), values):
+        column[position] = value
+    sites[name] = column
+
+
+def _rows_with_fixed_values(
+    column: pd.Series, variable: Any, element_mask: np.ndarray
+) -> np.ndarray:
+    """Find the rows whose value for a variable matches its fixed value.
+
+    For a scalar or categorical variable the fixed value is the first bound. For
+    an array variable only the fixed elements (``element_mask``) are compared,
+    and the free elements can have any value.
+
+    Args:
+        column: The column of the sites DataFrame for the variable.
+        variable: The variable of the OptProblem.
+        element_mask: Result of ``fixed_mask(variable)``.
+
+    Returns:
+        Boolean array with one entry for each row. True means the row has the
+        fixed values.
+
+    Raises:
+        ValueError: If a value of an array variable has the wrong number of
+            elements.
+    """
+    shape = getattr(variable, "shape", None)
+    if shape is None:
+        # Scalar variable or categorical variable
+        return (column == variable.bounds[0]).to_numpy(dtype=bool)
+
+    if len(column) == 0:
+        return np.ones(0, dtype=bool)
+    n_elements = int(np.prod(shape))
+    flat_values = []
+    for value in column:
+        flat = np.asarray(value, dtype=float).ravel()
+        if flat.size != n_elements:
+            raise ValueError(
+                f"Variable '{variable.name}' has {n_elements} elements, "
+                f"but a site has a value with {flat.size} elements."
+            )
+        flat_values.append(flat)
+    values = np.vstack(flat_values)
+    fixed_values = np.broadcast_to(
+        np.asarray(variable.bounds[0], dtype=float), shape
+    ).ravel()
+    return (values[:, element_mask] == fixed_values[element_mask]).all(axis=1)
 
 
 class Evaluator(ABC):
@@ -162,7 +248,7 @@ class Evaluator(ABC):
         name: str = None,
         comp_cost: float = 100,
         cache: str = None,
-        cache_options: dict = None,
+        cache_options: Optional[Union[CacheOptions, dict]] = None,
         logging: bool = False,
         interface: EvaluatorInfo = None,
         opt_problem: OptProblem = None,
@@ -180,12 +266,24 @@ class Evaluator(ABC):
             Computational cost estimate. Defaults to 100.
         cache : str, optional
             Path to SQLite database where cached sites are stored, by default None.
-            Enabling this option will also make the
-            ``get_cache`` function available. This funtion will allow you access
-            the sites that are currently defined in the cache.
-        cache_options : dict, optional
-            Options to modify caching behavior, by default None. The below
-            options are available:
+            Enabling this option will also make the ``get_cache``,
+            ``add_to_cache`` and ``drop_na_from_cache`` functions available.
+            ``get_cache`` gives you access to the sites that are currently
+            defined in the cache. Array variables are unrolled, with a column
+            for each element, named like ``arr[0,1]``.
+            ``add_to_cache(sites, overwrite=False)`` adds sites with known
+            responses (a DataFrame with all variable and response columns) to
+            the cache. A site that is already in the cache is skipped, unless
+            ``overwrite`` is True, which replaces its responses. It returns
+            the number of rows that were written.
+            ``drop_na_from_cache(how="any")`` deletes sites with missing
+            responses, so that they are evaluated again. With ``how="all"`` only
+            sites where all responses are missing are deleted.
+        cache_options : CacheOptions or dict, optional
+            Options to modify caching behavior, by default None. Use a
+            :class:`~standard_evaluator.utilities.CacheOptions` instance, or a
+            dictionary with the same keys. The values are checked, and an unknown
+            option raises a ``ValueError``. The below options are available:
 
             - ``table_name`` (str): Name of table in database where sites are stored,
               by default 'Design_Data'
@@ -196,8 +294,12 @@ class Evaluator(ABC):
               another process is modifying the database concurrently.
         logging : bool, optional
             When set to True the evaluator will keep track of every site that is
-            passed to it, by default False. The logged sites can be access
-            through the ``get_log`` function.
+            passed to it, by default False. The logged sites can be accessed
+            through the ``get_log`` function. Array variables and responses are
+            logged as arrays, with one array in each cell. The log has its own
+            copy of the arrays. Use ``get_log(unrolled=True)`` to get a column
+            for each element, named like ``arr[0,1]``, for example to save the
+            log to a CSV file.
         """
         self._name = type(self).__name__
         if name is not None and name != self._name:
@@ -265,20 +367,23 @@ class Evaluator(ABC):
 
         # Wrap _evaluate with caching if cache is provided
         if cache not in (None, ""):
-            options = cache_options if cache_options is not None else {}
+            # A dictionary is converted to CacheOptions, which checks the values
+            options = CacheOptions.coerce(cache_options)
             org_evaluate = self._evaluate
             self._evaluate = cacher(
                 org_evaluate,
                 opt_problem=self._opt_problem,
                 db_name=cache,
-                **options,
+                **options.model_dump(),
             )
             self.get_cache = self._evaluate.get_cache
+            self.add_to_cache = self._evaluate.add_sites
+            self.drop_na_from_cache = self._evaluate.drop_na_sites
 
         # Wrap _evaluate with logging if logging is True
         if logging:
             org_evaluate = self._evaluate
-            self._evaluate = site_logger(org_evaluate)
+            self._evaluate = site_logger(org_evaluate, opt_problem=self._opt_problem)
             self.get_log = self._evaluate.get_log     
         
 
@@ -322,24 +427,26 @@ class Evaluator(ABC):
                 + " Check that input is not unrolled."
             )
 
-        # Check fixed variables. Only variables with numeric bounds where the
-        # lower bound equals the upper bound are "pinned" fixed variables.
+        # Check fixed variables. An element is fixed if its lower bound equals
+        # its upper bound (see utilities.fixed_mask). For an array variable
+        # only the fixed elements are checked.
         fixed_vars = [
-            var
-            for var in self._opt_problem.variables
-            if var.bounds is not None
-            and np.array_equal(var.bounds[0], var.bounds[1])
+            (var, element_mask)
+            for var, element_mask in (
+                (var, utils.fixed_mask(var)) for var in self._opt_problem.variables
+            )
+            if element_mask.any()
         ]
         # mask is a NumPy boolean array of length equal to the number of rows in the sites DataFrame, initialized with all True values.
         mask = np.ones(len(sites), dtype=bool)
 
         if fixed_vars:
-            for var in fixed_vars:
+            for var, element_mask in fixed_vars:
                 if var.name not in sites.columns:
                     raise ValueError(
                         f"{type(self).__name__}: Input DataFrame missing fixed variable column '{var.name}'"
                     )
-                mask &= sites[var.name] == var.bounds[0]
+                mask &= _rows_with_fixed_values(sites[var.name], var, element_mask)
                 # mask is a boolean array where:
                 # True  = row satisfies all fixed variable constraints (valid row)
                 # False = row does not satisfy at least one fixed variable constraint (invalid row)
@@ -348,9 +455,15 @@ class Evaluator(ABC):
             invalid_rows = (
                 ~mask
             )  # this is inverse of mask which is True for invalid rows
+            # An array response holds an array in each row, and gets NaN arrays
+            array_shapes = {
+                var.name: var.shape
+                for var in self._opt_problem.responses
+                if isinstance(var, ArrayVariable)
+            }
             if invalid_rows.any():
                 for output in self.outputs:
-                    sites.loc[invalid_rows, output] = np.nan
+                    _set_rows_to_nan(sites, invalid_rows, output, array_shapes.get(output))
 
             # Evaluate only valid rows
             valid_sites = sites.loc[mask].copy()
@@ -359,9 +472,13 @@ class Evaluator(ABC):
             self._evaluate(valid_sites, **kwargs)
 
             # Update original sites DataFrame with evaluated results
-            # For each output column, update only the rows where mask is True
+            # For each output column, update only the rows where mask is True.
+            # With the names argument only the requested responses are evaluated.
             for output in self.outputs:
-                sites.loc[mask, output] = valid_sites[output]
+                if output in valid_sites.columns:
+                    _assign_rows(
+                        sites, mask, output, valid_sites[output], array_shapes.get(output)
+                    )
         else:
             # Make sure the data types for all columns are set correctly
             utils.apply_types_from_evaluator_info(sites, self.interface)
@@ -666,7 +783,21 @@ class Evaluator(ABC):
 
         # hash each row deterministically, include index by setting index=True
         # convert array of int64 hash values to bytes for cheap equality checks
-        hash_values = pd.util.hash_pandas_object(sites, index=True).values
+        try:
+            hash_values = pd.util.hash_pandas_object(sites, index=True).values
+        except TypeError:
+            # Array variables store a NumPy array in each cell and arrays cannot
+            # be hashed. Replace every array by its shape, dtype and raw bytes.
+            hashable_sites = sites.copy()
+            for column in hashable_sites.columns:
+                if hashable_sites[column].dtype == object:
+                    hashable_sites[column] = [
+                        (value.shape, value.dtype.str, value.tobytes())
+                        if isinstance(value, np.ndarray)
+                        else value
+                        for value in hashable_sites[column]
+                    ]
+            hash_values = pd.util.hash_pandas_object(hashable_sites, index=True).values
         return hash_values.tobytes()
 
     def _compute_or_get_partials(self, sites: pd.DataFrame, opt_problem: OptProblem) -> np.ndarray:
@@ -797,7 +928,7 @@ class Evaluator(ABC):
         set[str]
             Names of all fields in the options model.
         """
-        return set(cls._define_options().model_fields.keys())
+        return set(get_model_fields(cls._define_options()).keys())
 
     def full_options(self) -> BaseModel:
         """Return all valid options for this evaluator instance.
@@ -820,7 +951,7 @@ class Evaluator(ABC):
         -------
         set[str]
         """
-        return set(type(self.full_options()).model_fields.keys())
+        return set(get_model_fields(type(self.full_options())).keys())
 
     def lookup_option_value(self, name: str) -> Any:
         """Look up the current value of an option by name.
@@ -842,10 +973,10 @@ class Evaluator(ABC):
         KeyError
             If the name is not a known option.
         """
-        if name in type(self._options).model_fields:
+        if name in get_model_fields(type(self._options)):
             return getattr(self._options, name)
         full = self.full_options()
-        if name in type(full).model_fields:
+        if name in get_model_fields(type(full)):
             return getattr(full, name)
         raise KeyError(f"KeyError: key not found: {name}")
 

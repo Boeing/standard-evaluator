@@ -528,7 +528,8 @@ def get_constant_vars(problem_dict: Dict) -> Dict[int, Tuple[str, float]]:
         elif "type" not in var_dict or var_dict["type"] != "categorical":
             # floats and ints
             [lb, ub] = var_dict["bounds"]
-            if abs(ub - lb) <= 1.0e-12:
+            # Same rule as fixed_mask: exact equality of finite bounds
+            if np.isfinite(lb) and lb == ub:
                 constant_var_dict[var_idx] = (var_, lb)
         else:
             # if var is categorical then remove repeated entries

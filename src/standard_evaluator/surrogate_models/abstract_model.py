@@ -18,8 +18,14 @@ from standard_evaluator.utilities import (
     apply_types_from_evaluator_info,
     remove_duplicates,
     get_opt_problem_constant_vars,
+    fixed_mask,
+    CacheOptions,
+    generate_names,
+    unroll_names_using_variables,
+    unroll_data_frame_using_variables,
+    roll_data_frame_using_variables,
 )
-from standard_evaluator.problem import OptProblem
+from standard_evaluator.problem import ArrayVariable, OptProblem
 from standard_evaluator.evaluator import EvaluatorInfo
 
 
@@ -86,7 +92,10 @@ class SurrogateModel(NumpyEvaluator):
 
     @property
     def constant_variables(self) -> Dict[int, Tuple[str, float]]:
-        """The constant variables and the values they take on.
+        """The variables that are fixed in all of their elements and their values.
+
+        A partly fixed array variable is not listed here. Its fixed elements are
+        constants of the model as well, see :attr:`nonconstant_variables`.
 
         Returns:
             Dict[int, Tuple[str, float]]: A dict with constant variable indices
@@ -95,17 +104,174 @@ class SurrogateModel(NumpyEvaluator):
         return get_opt_problem_constant_vars(self._opt_problem)
 
     @property
-    def nonconstant_variables(self) -> List[str]:
-        """The non-constant variables.
+    def flat_inputs(self) -> List[str]:
+        """Names of all input elements. Array variables are unrolled.
+
+        An element of an array variable is named like ``'arr[0,1]'``. Scalar
+        variables keep their name.
 
         Returns:
-            List[str]: A list of the non-constant variables, in order.
+            List[str]: The unrolled names of all inputs, in order.
         """
-        return [
-            var
-            for var_idx, var in enumerate(self.inputs)
-            if var_idx not in self.constant_variables
-        ]
+        return unroll_names_using_variables(list(self._opt_problem.variables))
+
+    @property
+    def flat_outputs(self) -> List[str]:
+        """Names of all output elements. Array responses are unrolled.
+
+        The columns of the arrays that the model works with (for example the
+        output of ``eval_np``) are in this order.
+
+        Returns:
+            List[str]: The unrolled names of all outputs, in order.
+        """
+        return unroll_names_using_variables(list(self._opt_problem.responses))
+
+    @property
+    def nonconstant_variables(self) -> List[str]:
+        """The names of the non-constant input elements.
+
+        An element is constant if its lower bound equals its upper bound. Array
+        variables are unrolled, so a partly fixed array contributes the names
+        of its free elements.
+
+        Returns:
+            List[str]: A list of the non-constant input elements, in order.
+        """
+        constant_names = self._flat_constants()
+        return [name for name in self.flat_inputs if name not in constant_names]
+
+    @property
+    def nind(self) -> int:
+        """The number of nonconstant input elements.
+
+        Returns:
+            int: Count of nonconstant input elements. This is the number of
+                columns of the input arrays of the model.
+        """
+        return len(self.nonconstant_variables)
+
+    @property
+    def ndep(self) -> int:
+        """The number of output elements.
+
+        Returns:
+            int: Count of output elements. Array responses count with all of
+                their elements. This is the number of columns that the model
+                returns.
+        """
+        return len(self.flat_outputs)
+
+    def _flat_constants(self) -> Dict[str, float]:
+        """Names and values of all constant input elements, including the
+        fixed elements of partly fixed array variables."""
+        constants: Dict[str, float] = {}
+        for var in self._opt_problem.variables:
+            element_mask = fixed_mask(var)
+            if not element_mask.any():
+                continue
+            if isinstance(var, ArrayVariable):
+                names = generate_names(var.name, var.shape)
+                values = np.broadcast_to(
+                    np.asarray(var.bounds[0], dtype=float), var.shape
+                ).ravel()
+                for name, is_constant, value in zip(names, element_mask, values):
+                    if is_constant:
+                        constants[name] = float(value)
+            else:
+                constants[var.name] = var.bounds[0]
+        return constants
+
+    def _has_array_variables(self) -> bool:
+        """True if an input or response is an array variable."""
+        return any(
+            isinstance(var, ArrayVariable)
+            for var in list(self._opt_problem.variables)
+            + list(self._opt_problem.responses)
+        )
+
+    def _flat_frame(self, sites: pd.DataFrame, variables: list) -> pd.DataFrame:
+        """DataFrame with one column for each element of the variables.
+
+        Only the variables that are columns of ``sites`` are used. Without
+        array variables the columns already are the elements, so ``sites``
+        is returned as is.
+
+        Args:
+            sites: DataFrame with array valued cells for array variables.
+            variables: The variables to unroll.
+
+        Returns:
+            pd.DataFrame: The unrolled DataFrame.
+        """
+        present = [var for var in variables if var.name in sites.columns]
+        if not any(isinstance(var, ArrayVariable) for var in present):
+            return sites
+        return unroll_data_frame_using_variables(sites, present)
+
+    @property
+    def _flat_sites(self) -> pd.DataFrame:
+        """The calibration sites with one column for each input and output element.
+
+        Cached; invalidated when ``self._sites`` is reassigned.
+        """
+        if self._flat_sites_cache is None:
+            self._flat_sites_cache = self._flat_frame(
+                self._sites,
+                list(self._opt_problem.variables) + list(self._opt_problem.responses),
+            )
+        return self._flat_sites_cache
+
+    def _prepare_sites(self, sites: pd.DataFrame) -> pd.DataFrame:
+        """Bring sites into the form that the model stores.
+
+        The model stores array variables as one column that holds an array in
+        each row. This method also accepts the unrolled form with a column for
+        each element, for example ``'arr[0]'``. In addition, it accepts only
+        the non-constant elements, as stored by ``to_dict`` for SMT models.
+        The constant elements are added.
+
+        Args:
+            sites: Sites in any of these forms.
+
+        Returns:
+            pd.DataFrame: Sites with one column for each variable and response,
+                or ``sites`` if it is not in one of the forms.
+        """
+        if not isinstance(sites, pd.DataFrame):
+            return sites
+        columns = set(sites.columns)
+        if set(self.inputs + self.outputs) <= columns:
+            return sites
+
+        variables = list(self._opt_problem.variables) + list(
+            self._opt_problem.responses
+        )
+        all_elements = self.flat_inputs + self.flat_outputs
+        if set(all_elements) <= columns:
+            return roll_data_frame_using_variables(sites[all_elements], variables)
+
+        free_elements = self.nonconstant_variables + self.flat_outputs
+        if set(free_elements) <= columns:
+            flat = sites[free_elements].copy()
+            for name, value in self._flat_constants().items():
+                flat[name] = value
+            return roll_data_frame_using_variables(flat[all_elements], variables)
+        return sites
+
+    def _remove_duplicate_sites(self, sites: pd.DataFrame) -> pd.DataFrame:
+        """Remove duplicated sites. See :func:`remove_duplicates`.
+
+        Duplicates are found with the elements of array variables.
+        """
+        if not self._has_array_variables():
+            return remove_duplicates(sites, self.inputs, self.outputs)
+        variables = list(self._opt_problem.variables) + list(
+            self._opt_problem.responses
+        )
+        flat = self._flat_frame(sites, variables)
+        kept = remove_duplicates(flat, self.flat_inputs, self.flat_outputs)
+        return sites.iloc[kept.index.to_numpy()]
 
     @property
     def xlb(self) -> NDArray[np.float64]:
@@ -136,15 +302,6 @@ class SurrogateModel(NumpyEvaluator):
         return self._xub_cache
 
     @property
-    def nind(self) -> int:
-        """The number of nonconstant independent variables.
-
-        Returns:
-            int: Count of nonconstant independent variables.
-        """
-        return len(self.nonconstant_variables)
-
-    @property
     def _sites(self) -> pd.DataFrame:
         """The calibration sites (backing store for :attr:`sites`).
 
@@ -165,6 +322,7 @@ class SurrogateModel(NumpyEvaluator):
     def _invalidate_site_caches(self) -> None:
         """Clear cached quantities derived from the calibration sites."""
         self._sites_input_cache = None
+        self._flat_sites_cache = None
         self._xlb_cache = None
         self._xub_cache = None
 
@@ -197,7 +355,9 @@ class SurrogateModel(NumpyEvaluator):
         """
         if self._sites_input_cache is None:
             self._sites_input_cache = np.atleast_2d(
-                self.dataframe_to_float_ndarray(self._sites[self.nonconstant_variables])
+                self.dataframe_to_float_ndarray(
+                    self._flat_sites[self.nonconstant_variables]
+                )
             )
         return self._sites_input_cache
 
@@ -208,7 +368,9 @@ class SurrogateModel(NumpyEvaluator):
         Returns:
             NDArray[np.float64]: The output portion of the calibration sites.
         """
-        return np.atleast_2d(self.dataframe_to_float_ndarray(self._sites[self.outputs]))
+        return np.atleast_2d(
+            self.dataframe_to_float_ndarray(self._flat_sites[self.flat_outputs])
+        )
 
     @property
     def nsites(self) -> int:
@@ -229,7 +391,7 @@ class SurrogateModel(NumpyEvaluator):
         name: Optional[str] = None,
         comp_cost: float = 100,
         cache: str = None,
-        cache_options: dict = None,
+        cache_options: Optional[Union[CacheOptions, dict]] = None,
         logging: bool = False,
         interface: EvaluatorInfo = None,
         opt_problem: OptProblem = None,
@@ -247,7 +409,8 @@ class SurrogateModel(NumpyEvaluator):
                 the model type name.
             comp_cost: Computational cost estimate. Defaults to 100.
             cache: Path to SQLite database for cached sites.
-            cache_options: Options to modify caching behavior.
+            cache_options: Options to modify caching behavior, as a
+                ``CacheOptions`` instance or a dictionary.
             logging: When True the evaluator keeps track of every site.
             interface: EvaluatorInfo defining inputs and outputs.
             opt_problem: OptProblem defining the optimization problem.
@@ -270,6 +433,10 @@ class SurrogateModel(NumpyEvaluator):
             **kwargs
         )
 
+        # Sites can also be given with a column for each element of the array
+        # variables. We store a column with an array in each row.
+        sites = self._prepare_sites(sites)
+
         # ensure data is valid w.r.t. problem specification
         self.check_consistency_of_sites(sites)
 
@@ -278,7 +445,7 @@ class SurrogateModel(NumpyEvaluator):
 
         # We want to make a copy of the sites passed in, and not modify them.
         # We also want to make sure there are no duplicates in the sites
-        self._sites = remove_duplicates(sites, self.inputs, self.outputs)
+        self._sites = self._remove_duplicate_sites(sites)
 
     def __call__(self, sites: pd.DataFrame, names: List[str] = None) -> None:
         """Predict the desired response values for the given sites.
@@ -300,15 +467,39 @@ class SurrogateModel(NumpyEvaluator):
                 updated with the responses.
             **kwargs: Additional keyword arguments.
         """
-        results = self.eval_np(self.remove_constants(sites)[:, : self.nind], **kwargs)
-        # Store the results in the dataframe
-        if "names" in kwargs:
-            if kwargs["names"] is not None:
-                sites.loc[:, kwargs["names"]] = results
+        # Only the inputs are needed. Response columns can be placeholders
+        site_inputs = self.remove_constants(sites, include_outputs=False)
+        results = self.eval_np(site_inputs[:, : self.nind], **kwargs)
+        names = kwargs.get("names")
+
+        # Without array responses each column of the results is a response
+        if not any(isinstance(var, ArrayVariable) for var in self._opt_problem.responses):
+            if names is not None:
+                sites.loc[:, names] = results
             else:
                 sites[self.outputs] = results
+            return
+
+        # The columns of the results are the elements of the responses. Array
+        # responses are stored as one column that holds an array in each row.
+        responses = {var.name: var for var in self._opt_problem.responses}
+        if names is None:
+            selected = list(self._opt_problem.responses)
         else:
-            sites[self.outputs] = results
+            unknown = [name for name in names if name not in responses]
+            if unknown:
+                raise ValueError(f"{type(self).__name__}: unknown responses {unknown}")
+            selected = [responses[name] for name in names]
+        results_df = pd.DataFrame(results, columns=unroll_names_using_variables(selected))
+        rolled = roll_data_frame_using_variables(results_df, selected)
+        for var in selected:
+            if isinstance(var, ArrayVariable):
+                column = np.empty(len(rolled), dtype=object)
+                for row, value in enumerate(rolled[var.name]):
+                    column[row] = value
+                sites[var.name] = column
+            else:
+                sites[var.name] = rolled[var.name].to_numpy()
 
     def update(self, add_sites: Union[pd.DataFrame, NDArray[np.float64]]) -> None:
         """Update the model with additional sites.
@@ -332,7 +523,7 @@ class SurrogateModel(NumpyEvaluator):
         # variables and ensure the dimensions are right
         if isinstance(add_sites, np.ndarray):
             # Check that the dimensions are right
-            num_names = self.nind + len(self.outputs)
+            num_names = self.nind + self.ndep
             if add_sites.shape[1] != num_names:
                 raise ValueError(
                     type(self).__name__
@@ -344,6 +535,8 @@ class SurrogateModel(NumpyEvaluator):
             # Convert the passed in NumPy array to a DF
             add_sites_df = self._get_df_from_np(add_sites)
         else:
+            # Accept a column for each element of an array variable as well
+            add_sites = self._prepare_sites(add_sites)
             name_set = set(self.inputs + self.outputs)
             if not name_set.issubset(add_sites.columns):
                 raise ValueError(
@@ -353,18 +546,14 @@ class SurrogateModel(NumpyEvaluator):
             add_sites_df = add_sites
 
         # Remove duplicates from the additions sites
-        add_sites_df = remove_duplicates(
-            add_sites_df, variables=self.inputs, responses=self.outputs
-        )
+        add_sites_df = self._remove_duplicate_sites(add_sites_df)
 
         # Combine the current model sites and the new model sites into a single DataFrame
         all_sites = pd.concat([self.sites, add_sites_df])
         apply_types_from_evaluator_info(all_sites, self.interface)
 
         # Remove duplicates
-        all_sites = remove_duplicates(
-            all_sites, variables=self.inputs, responses=self.outputs
-        )
+        all_sites = self._remove_duplicate_sites(all_sites)
 
         # Remove constant variable values
         all_sites_np = self.remove_constants(all_sites)
@@ -408,18 +597,24 @@ class SurrogateModel(NumpyEvaluator):
             pd.DataFrame: A DataFrame with the fully expanded sites including
                 constant variables.
         """
-        # add constant vars after dataframe is formed
-        columns = self.nonconstant_variables + self.outputs
-        add_sites_df = pd.DataFrame(sites_np, columns=columns)
+        # The columns of the array are the non-constant input elements followed
+        # by the output elements
+        flat_df = pd.DataFrame(
+            sites_np, columns=self.nonconstant_variables + self.flat_outputs
+        )
 
-        # add constants to dataframe
-        constant_var_dict = self.constant_variables
-        for const_var_idx, (constant_var, constant_value) in constant_var_dict.items():
-            add_sites_df[constant_var] = constant_value
-            columns.insert(const_var_idx, constant_var)
+        # add constant elements to the dataframe
+        for constant_name, constant_value in self._flat_constants().items():
+            flat_df[constant_name] = constant_value
 
-        # updated columns sort dataframe
-        return add_sites_df[columns]
+        # Array variables are rolled into one column. The columns follow the
+        # order of the variables and then the responses.
+        variables = list(self._opt_problem.variables) + list(
+            self._opt_problem.responses
+        )
+        return roll_data_frame_using_variables(
+            flat_df[self.flat_inputs + self.flat_outputs], variables
+        )
 
     def to_dict(self) -> dict:
         """Save all information necessary to rebuild the model into a dictionary.
@@ -559,28 +754,45 @@ class SurrogateModel(NumpyEvaluator):
                     f" the input variable {var}."
                 )
 
-        # Check fixed variables using opt_problem bounds
-        for var_idx, (var_name, fixed_value) in self.constant_variables.items():
-            if var_name in sites and not all(sites[var_name] == fixed_value):
-                raise ValueError(
-                    f"SurrogateModel: site data for {var_name} not in the fixed value {fixed_value}"
-                )
+        # Check fixed variables using opt_problem bounds. For array variables
+        # only the fixed elements are checked.
+        constants = self._flat_constants()
+        if constants:
+            flat_sites = self._flat_frame(sites, list(self._opt_problem.variables))
+            for name, fixed_value in constants.items():
+                if name in flat_sites and not all(flat_sites[name] == fixed_value):
+                    raise ValueError(
+                        f"SurrogateModel: site data for {name} not in the fixed value {fixed_value}"
+                    )
 
-    def remove_constants(self, sites: pd.DataFrame) -> NDArray[np.float64]:
+    def remove_constants(
+        self, sites: pd.DataFrame, include_outputs: bool = True
+    ) -> NDArray[np.float64]:
         """Strip constant variables from sites and return as a float array.
+
+        Array variables are unrolled, so the columns of the result are the
+        non-constant input elements followed by the output elements.
 
         Args:
             sites: Sites to be reduced to an array.
+            include_outputs: When True the response values that are in
+                ``sites`` are added after the input values. Set to False to
+                get the inputs only, for example when ``sites`` holds
+                placeholders for the responses.
 
         Returns:
             NDArray[np.float64]: Array of nonconstant input and output values.
         """
         self.check_consistency_of_sites(sites)
 
-        cols = [
-            var for var in self.nonconstant_variables + self.outputs if var in sites
-        ]
-        return self.dataframe_to_float_ndarray(sites[cols])
+        variables = list(self._opt_problem.variables)
+        columns = self.nonconstant_variables
+        if include_outputs:
+            variables += list(self._opt_problem.responses)
+            columns = columns + self.flat_outputs
+        flat_sites = self._flat_frame(sites, variables)
+        cols = [var for var in columns if var in flat_sites]
+        return self.dataframe_to_float_ndarray(flat_sites[cols])
 
     def check_input_array(self, site_inputs: np.ndarray) -> None:
         """Validate that site_inputs is an (m x nind) array.
@@ -610,12 +822,26 @@ class SurrogateModel(NumpyEvaluator):
         Returns:
             List[int]: List of indices for the requested responses.
         """
+        flat_outputs = self.flat_outputs
         if names is None:
-            target_responses = self.outputs
-        else:
-            target_responses = names
+            return list(range(len(flat_outputs)))
 
-        response_indices = [self.outputs.index(r) for r in target_responses]
+        # An array response has one column for each of its elements. The
+        # elements of a response are next to each other, in row-major order.
+        element_indices = {}
+        position = 0
+        for var in self._opt_problem.responses:
+            count = len(unroll_names_using_variables([var]))
+            element_indices[var.name] = list(range(position, position + count))
+            position += count
+
+        response_indices = []
+        for name in names:
+            if name in element_indices:
+                response_indices.extend(element_indices[name])
+            else:
+                # Also allow the name of a single element, such as 'ra[0]'
+                response_indices.append(flat_outputs.index(name))
         return response_indices
 
     def eval_np(
@@ -729,6 +955,20 @@ class SurrogateModel(NumpyEvaluator):
             dict: Dictionary containing the parameters, site data, etc.
                 needed to rebuild the model.
         """
+
+    @classmethod
+    def _opt_problem_class(cls) -> type[OptProblem]:
+        """Return the OptProblem class used to validate a stored ``opt_problem``.
+
+        A subclass whose OptProblem has extra fields overrides this method and
+        returns its own OptProblem subclass. Otherwise pydantic drops the extra
+        fields when the model is rebuilt with ``from_dict``.
+
+        Returns:
+            type[OptProblem]: The class used by ``_def_from_dict``. Defaults to
+            the Standard Evaluator ``OptProblem``.
+        """
+        return OptProblem
 
     @classmethod
     @abstractmethod
