@@ -446,7 +446,7 @@ def _create_name_list_from_evaluator_info(my_info: EvaluatorInfo, names: Optiona
     else:
         names_as_strings = []
         for element in names:
-            my_name = element.name if isinstance(element, Variable) else element
+            my_name = element.name if isinstance(element, FloatVariable) else element
             if my_name not in all_names:
                 raise NameError(
                     f"Entry {my_name} is not in the list of variables and responses"

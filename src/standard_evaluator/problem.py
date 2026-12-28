@@ -7,14 +7,16 @@ Created Nov. 14, 2024
 """
 
 import re
-from typing import List, Optional, Dict, Tuple, Union, Literal, Any
+from typing import Annotated, List, Optional, Dict, Tuple, Union, Literal, Any
 import typing
 import numpy as np
 import pandas as pd
 from pydantic import (
     BaseModel,
+    Discriminator,
     Field,
     PrivateAttr,
+    Tag,
     field_validator,
     model_validator,
     field_serializer,
@@ -106,6 +108,17 @@ class FloatVariable(BaseModel, validate_assignment=True):
     )
     options: Dict = Field(default_factory=dict, description="Options for the variable.")
     class_type: Literal["float"] = Field(default="float", description="Class marker")
+
+    @model_validator(mode="after")
+    def _mark_class_type_as_set(self):
+        """Always serialize ``class_type``, also with ``exclude_unset=True``.
+
+        The class is selected from ``class_type`` when a variable is loaded. If it
+        were dropped from the output, a variable would be read back as a float
+        variable.
+        """
+        self.model_fields_set.add("class_type")
+        return self
 
 #    class Config:
 #        validate_assignment = True
@@ -740,8 +753,39 @@ class ArrayVariable(FloatVariable, validate_assignment=False):
         else:
             return scale
 
-# Define the Union of the different variable types. Note that we use that for responses as well
-Variable = Union[FloatVariable, IntVariable, ArrayVariable, CategoricalVariable, StringVariable]
+def _variable_class_type(value: Any) -> str:
+    """Return the ``class_type`` tag used to select the variable class.
+
+    A variable that does not define ``class_type`` is a float variable. The only
+    exception is a variable that defines a ``shape`` or has a NumPy array as
+    default, which is an array variable.
+    """
+    if not isinstance(value, dict):
+        return getattr(value, "class_type", "float")
+    if "class_type" in value:
+        return value["class_type"]
+    if value.get("shape") is not None or isinstance(value.get("default"), np.ndarray):
+        return "floatarray"
+    return "float"
+
+
+# The union of the different variable types. Note that we use that for responses as
+# well. The class is selected from ``class_type`` only, and a missing ``class_type``
+# means ``"float"``. With a plain union, a variable such as
+# {"name": "x", "bounds": [0, 1]} was also valid for CategoricalVariable and could
+# be parsed as categorical.
+# This type cannot be used with ``isinstance``. Use ``FloatVariable`` for that, as
+# all variable classes derive from it.
+Variable = Annotated[
+    Union[
+        Annotated[FloatVariable, Tag("float")],
+        Annotated[IntVariable, Tag("int")],
+        Annotated[ArrayVariable, Tag("floatarray")],
+        Annotated[CategoricalVariable, Tag("cat")],
+        Annotated[StringVariable, Tag("str")],
+    ],
+    Discriminator(_variable_class_type),
+]
 
 
 from pydantic import BaseModel, Field
