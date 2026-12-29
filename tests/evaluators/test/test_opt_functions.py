@@ -8,7 +8,6 @@ import re
 
 from standard_evaluator.evaluators import TestEvaluator
 from standard_evaluator.evaluators.test import HS100, PowellSingularFunction
-from standard_evaluator import OptProblem, FloatVariable
 import standard_evaluator as se
 from pydantic import BaseModel, field_validator, ValidationError
 
@@ -149,7 +148,7 @@ def test_no_variables_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             """Create and return an OptProblem instance."""
             se.utilities.create_opt_problem()
 
@@ -174,7 +173,7 @@ def test_no_variables_descendent():
 
 def test_variables_no_info_descendent():
     class OptProblemModel(BaseModel):
-        problem: "OptProblem"  # Expecting an OptProblem instance
+        problem: se.OptProblem  # Expecting an OptProblem instance
 
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
@@ -212,7 +211,7 @@ def test_variables_no_bounds_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             OptProblemParams(num_independent=1)
 
         def initial_guess(self) -> pd.DataFrame:
@@ -241,7 +240,7 @@ def test_variables_bounds_wrong_type_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             # Create the basic problem
             se.utilities.create_opt_problem(num_independent=1, num_dependent=1)
             var_names = ["x1"]
@@ -283,7 +282,7 @@ def test_variables_bounds_wrong_size_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             se.utilities.create_opt_problem(num_independent=1, num_dependent=1)
             var_names = ["x1"]
             var_bounds = [0.0]  # Invalid bounds length
@@ -321,7 +320,7 @@ def test_no_responses_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             OptProblemParams(num_independent=1)
 
         def initial_guess(self) -> pd.DataFrame:
@@ -350,7 +349,7 @@ def test_responses_no_info_descendent():
     class DummyTestFunction(TestEvaluator):
         """Dummy test function that does not work"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             new_prob = se.utilities.create_opt_problem(
                 num_independent=1, num_dependent=1
             )
@@ -381,7 +380,7 @@ def test_default_initial_guess():
     class DummyTestFunction(TestEvaluator):
         """Test that the default initial guess calculation works"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             new_prob = se.utilities.create_opt_problem(
                 num_independent=5, num_dependent=1
             )
@@ -428,7 +427,7 @@ def test_default_known_solution():
     class DummyTestFunction(TestEvaluator):
         """Test that the default initial guess calculation works"""
 
-        def _create_opt_problem(self) -> OptProblem:
+        def _create_opt_problem(self) -> se.OptProblem:
             new_prob = se.utilities.create_opt_problem(
                 num_independent=2, num_dependent=1
             )

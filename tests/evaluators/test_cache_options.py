@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 import standard_evaluator as se
-from standard_evaluator import FloatVariable, OptProblem
 from standard_evaluator.evaluators import CacheOptions, Evaluator
 from standard_evaluator.evaluators.decorators.cache import cacher
 from standard_evaluator.utilities import add_sites_to_cache
@@ -23,11 +22,11 @@ class CountingEvaluator(Evaluator):
 
 
 @pytest.fixture
-def problem() -> OptProblem:
-    return OptProblem(
+def problem() -> se.OptProblem:
+    return se.OptProblem(
         name="options_problem",
-        variables=[FloatVariable(name="x", bounds=(-10.0, 10.0))],
-        responses=[FloatVariable(name="f", bounds=(-np.inf, np.inf))],
+        variables=[se.FloatVariable(name="x", bounds=(-10.0, 10.0))],
+        responses=[se.FloatVariable(name="f", bounds=(-np.inf, np.inf))],
         objectives=["f"],
         constraints=[],
     )

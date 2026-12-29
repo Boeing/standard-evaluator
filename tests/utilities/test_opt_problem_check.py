@@ -7,42 +7,35 @@ import numpy as np
 import pytest
 
 import standard_evaluator as se
-from standard_evaluator import (
-    ArrayVariable,
-    CategoricalVariable,
-    FloatVariable,
-    IntVariable,
-    OptProblem,
-)
 from standard_evaluator.utilities import check_opt_prob
 from standard_evaluator.utilities.opt_problem_check import _split_element_name
 
 INF = np.inf
 
 
-def _set(problem: OptProblem, **fields) -> OptProblem:
+def _set(problem: se.OptProblem, **fields) -> se.OptProblem:
     """Change fields without validation, to build a problem that breaks a rule."""
     for name, value in fields.items():
         object.__setattr__(problem, name, value)
     return problem
 
 
-def _valid_problem(**overrides) -> OptProblem:
+def _valid_problem(**overrides) -> se.OptProblem:
     arguments = dict(
         name="valid",
         variables=[
-            FloatVariable(name="x", bounds=(-5.0, 5.0)),
-            IntVariable(name="n", bounds=(0, 3)),
+            se.FloatVariable(name="x", bounds=(-5.0, 5.0)),
+            se.IntVariable(name="n", bounds=(0, 3)),
         ],
         responses=[
-            FloatVariable(name="f", bounds=(-INF, INF)),
-            FloatVariable(name="g", bounds=(-INF, 2.0)),
+            se.FloatVariable(name="f", bounds=(-INF, INF)),
+            se.FloatVariable(name="g", bounds=(-INF, 2.0)),
         ],
         objectives=["f"],
         constraints=["g"],
     )
     arguments.update(overrides)
-    return OptProblem(**arguments)
+    return se.OptProblem(**arguments)
 
 
 class TestValidProblems:
@@ -59,14 +52,14 @@ class TestValidProblems:
         check_opt_prob(_valid_problem(objectives=["x"]))
 
     def test_opt_problem_subclass_is_accepted(self):
-        class MyProblem(OptProblem):
+        class MyProblem(se.OptProblem):
             note: str = "extra"
 
         check_opt_prob(
             MyProblem(
                 name="sub",
-                variables=[FloatVariable(name="x", bounds=(0.0, 1.0))],
-                responses=[FloatVariable(name="f", bounds=(-INF, INF))],
+                variables=[se.FloatVariable(name="x", bounds=(0.0, 1.0))],
+                responses=[se.FloatVariable(name="f", bounds=(-INF, INF))],
                 objectives=["f"],
                 constraints=[],
             )
@@ -77,8 +70,8 @@ class TestValidProblems:
         check_opt_prob(
             _valid_problem(
                 responses=[
-                    FloatVariable(name="f", bounds=(-INF, INF)),
-                    FloatVariable(name="g", bounds=bounds),
+                    se.FloatVariable(name="f", bounds=(-INF, INF)),
+                    se.FloatVariable(name="g", bounds=bounds),
                 ]
             )
         )
@@ -95,8 +88,8 @@ class TestArgumentType:
     def test_evaluator_info_is_rejected(self):
         evaluator_info = se.EvaluatorInfo(
             name="info",
-            inputs=[FloatVariable(name="x", bounds=(0.0, 1.0))],
-            outputs=[FloatVariable(name="f", bounds=(-INF, INF))],
+            inputs=[se.FloatVariable(name="x", bounds=(0.0, 1.0))],
+            outputs=[se.FloatVariable(name="f", bounds=(-INF, INF))],
         )
         with pytest.raises(TypeError):
             check_opt_prob(evaluator_info)
@@ -105,7 +98,7 @@ class TestArgumentType:
 class TestDunderNames:
     def test_variable_name_starting_with_double_underscore(self):
         problem = _valid_problem(
-            variables=[FloatVariable(name="__x", bounds=(0.0, 1.0))],
+            variables=[se.FloatVariable(name="__x", bounds=(0.0, 1.0))],
             objectives=["f"],
             constraints=[],
         )
@@ -114,7 +107,7 @@ class TestDunderNames:
 
     def test_response_name_starting_with_double_underscore(self):
         problem = _valid_problem(
-            responses=[FloatVariable(name="__f", bounds=(-INF, INF))],
+            responses=[se.FloatVariable(name="__f", bounds=(-INF, INF))],
             objectives=["__f"],
             constraints=[],
         )
@@ -124,7 +117,7 @@ class TestDunderNames:
     def test_single_underscore_is_allowed(self):
         check_opt_prob(
             _valid_problem(
-                variables=[FloatVariable(name="_x", bounds=(0.0, 1.0))],
+                variables=[se.FloatVariable(name="_x", bounds=(0.0, 1.0))],
                 constraints=[],
             )
         )
@@ -141,10 +134,10 @@ class TestObjectives:
             check_opt_prob(problem)
 
     def test_array_element_objective_passes(self):
-        problem = OptProblem(
+        problem = se.OptProblem(
             name="array_objective",
-            variables=[FloatVariable(name="x", bounds=(0.0, 1.0))],
-            responses=[ArrayVariable(name="E", shape=(2, 2), bounds=(-INF, INF))],
+            variables=[se.FloatVariable(name="x", bounds=(0.0, 1.0))],
+            responses=[se.ArrayVariable(name="E", shape=(2, 2), bounds=(-INF, INF))],
             objectives=["E[0,1]"],
             constraints=[],
         )
@@ -170,8 +163,8 @@ class TestConstraints:
     def test_constraint_on_categorical_response_raises(self):
         problem = _valid_problem(
             responses=[
-                FloatVariable(name="f", bounds=(-INF, INF)),
-                CategoricalVariable(name="label", bounds=["lo", "hi"]),
+                se.FloatVariable(name="f", bounds=(-INF, INF)),
+                se.CategoricalVariable(name="label", bounds=["lo", "hi"]),
             ],
             constraints=["label"],
         )
@@ -184,12 +177,12 @@ class TestArrayResponses:
     def _array_problem(constraints, shape=(3,), lower=None, upper=None):
         lower = np.full(shape, -INF) if lower is None else lower
         upper = np.full(shape, INF) if upper is None else upper
-        return OptProblem(
+        return se.OptProblem(
             name="array_constraints",
-            variables=[FloatVariable(name="x", bounds=(0.0, 1.0))],
+            variables=[se.FloatVariable(name="x", bounds=(0.0, 1.0))],
             responses=[
-                FloatVariable(name="f", bounds=(-INF, INF)),
-                ArrayVariable(name="ra", shape=shape, bounds=(lower, upper)),
+                se.FloatVariable(name="f", bounds=(-INF, INF)),
+                se.ArrayVariable(name="ra", shape=shape, bounds=(lower, upper)),
             ],
             objectives=["f"],
             constraints=constraints,
