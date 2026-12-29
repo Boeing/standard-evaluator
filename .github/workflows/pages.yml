@@ -7,6 +7,10 @@ on:
       - 'v*.*.*'
   pull_request:
     branches: [ "main", "dev" ]
+  # The release notes are written on GitHub after the tag is pushed. Build the
+  # documentation again when the release is published, so that they are included.
+  release:
+    types: [ published ]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +36,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install .[docs]
+
+      - name: Generate release notes from the GitHub releases
+        run: python docs/generate_release_notes.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
 
       - name: Build documentation
         run: |

@@ -5,11 +5,10 @@ import pytest
 
 from standard_evaluator.evaluators import TestEvaluator
 import standard_evaluator as se
-from standard_evaluator import OptProblem, FloatVariable, CategoricalVariable
 
 
 class DummyEvaluator(TestEvaluator):
-    def _create_opt_problem(self) -> OptProblem:
+    def _create_opt_problem(self) -> se.OptProblem:
         # Create the basic problem
         new_prob = se.utilities.create_opt_problem(num_independent=3, num_dependent=4)
 
@@ -24,7 +23,7 @@ class DummyEvaluator(TestEvaluator):
             local_default = defaults[idx]
             local_bound = var_bounds[idx]
             name = var_names[idx]
-            new_prob.variables[idx] = FloatVariable(
+            new_prob.variables[idx] = se.FloatVariable(
                 name=name, default=local_default, bounds=local_bound
             )
 
@@ -33,7 +32,7 @@ class DummyEvaluator(TestEvaluator):
         local_default = defaults[idx]
         local_bound = var_bounds[idx]
         name = var_names[idx]
-        new_prob.variables[idx] = CategoricalVariable(
+        new_prob.variables[idx] = se.CategoricalVariable(
             name=name,
             default=local_default,
             bounds=local_bound,
@@ -55,7 +54,7 @@ class DummyEvaluator(TestEvaluator):
         for idx in range(3):
             local_bound = resp_bounds[idx]
             name = resp_names[idx]
-            new_prob.responses[idx] = FloatVariable(
+            new_prob.responses[idx] = se.FloatVariable(
                 name=name,
                 bounds=local_bound,
                 units=None,
@@ -68,7 +67,7 @@ class DummyEvaluator(TestEvaluator):
         idx = 3
         local_bound = resp_bounds[idx]
         name = resp_names[idx]
-        new_prob.responses[idx] = CategoricalVariable(
+        new_prob.responses[idx] = se.CategoricalVariable(
             name=name,
             bounds=local_bound,
             units=None,

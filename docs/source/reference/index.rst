@@ -12,4 +12,5 @@ auto-generated from source code docstrings.
    components
    data_models
    decorators
+   utilities
    test_evaluators/index

@@ -40,6 +40,7 @@ from standard_evaluator.utilities.problem_dict_utility import (
 
 from standard_evaluator.utilities.se_arrays import (
     generate_names,
+    get_element_bounds,
     unroll_data_frame,
     unroll_data_frame_using_variables,
     unroll_data_frame_numpy,
@@ -66,6 +67,16 @@ from standard_evaluator.utilities.opt_problem_utility import (
     get_opt_problem_constant_vars,
 )
 
+from standard_evaluator.utilities.cache_utility import (
+    CacheOptions,
+    add_sites_to_cache,
+    drop_na_sites_from_cache,
+)
+
+from standard_evaluator.utilities.fixed_variables import fixed_mask, is_fixed
+
+from standard_evaluator.utilities.opt_problem_check import check_opt_prob
+
 
 __all__ = [
     "unique_names",
@@ -84,6 +95,7 @@ __all__ = [
     "update_bounds_to_optimizer_space",
     "update_bounds_to_design_space",
     "generate_names",
+    "get_element_bounds",
     "unroll_data_frame",
     "unroll_data_frame_using_variables",
     "unroll_data_frame_numpy",
@@ -98,4 +110,10 @@ __all__ = [
     "compress_whitespace",
     "res_element_to_string",
     "get_opt_problem_constant_vars",
+    "CacheOptions",
+    "add_sites_to_cache",
+    "drop_na_sites_from_cache",
+    "fixed_mask",
+    "is_fixed",
+    "check_opt_prob",
 ]

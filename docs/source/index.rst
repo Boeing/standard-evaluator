@@ -46,7 +46,9 @@ Contents
    :maxdepth: 2
 
    theory/index
+   tutorials/index
    demos/index
    reference/index
+   release_notes
    notes/index
 

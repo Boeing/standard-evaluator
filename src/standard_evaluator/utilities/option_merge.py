@@ -7,7 +7,7 @@ extraction are defensive and inspect nested ``default``, ``metadata``, and ``ext
 places where pydantic may store Field/constraint information across versions.
 """
 
-from typing import Any, Dict, List, Tuple, Type, Optional, get_origin, get_args, Union
+from typing import Any, Dict, List, Tuple, Type, Optional, get_origin, get_args, Union, cast
 from pydantic import BaseModel, create_model, Field
 from pydantic.fields import FieldInfo
 from annotated_types import Interval
@@ -15,6 +15,22 @@ from pydantic import conint, confloat
 import math
 
 NumericBounds = Dict[str, Optional[float]]  # keys: 'ge','gt','le','lt'
+
+
+def get_model_fields(model_cls: Type[BaseModel]) -> Dict[str, FieldInfo]:
+    """Returns the fields of a Pydantic model class.
+
+    Accesses ``model_fields`` on the class (the form that remains supported in
+    Pydantic v3). The cast works around type checkers that see the attribute
+    as a method.
+
+    Args:
+        model_cls: A Pydantic model class (not an instance).
+
+    Returns:
+        Mapping of field name to FieldInfo.
+    """
+    return cast(Dict[str, FieldInfo], model_cls.model_fields)
 
 
 def _is_optional_annotation(annotation: Any) -> bool:

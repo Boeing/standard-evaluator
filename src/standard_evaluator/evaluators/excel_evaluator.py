@@ -31,6 +31,7 @@ import pandas as pd
 from standard_evaluator.evaluators.abstract_evaluator import Evaluator
 from standard_evaluator.problem import OptProblem
 from standard_evaluator.evaluator import EvaluatorInfo
+from standard_evaluator.utilities.cache_utility import CacheOptions
 from standard_evaluator import Variable
 from standard_evaluator.evaluators.excel_utilities import (
     SpreadsheetModel,
@@ -74,7 +75,7 @@ class ExcelEvaluator(Evaluator):
         name: Optional[str] = None,
         comp_cost: float = 100,
         cache: Optional[str] = None,
-        cache_options: Optional[dict] = None,
+        cache_options: Optional[Union[CacheOptions, dict]] = None,
         logging: bool = False,
         interface: Optional[EvaluatorInfo] = None,
         opt_problem: Optional[OptProblem] = None,
@@ -97,8 +98,9 @@ class ExcelEvaluator(Evaluator):
             cache (str, optional):
                 Path to an SQLite database for caching evaluated sites. Enables caching functionality.
                 Defaults to None.
-            cache_options (dict, optional):
-                Dictionary of options to customize caching behavior. Defaults to None.
+            cache_options (CacheOptions or dict, optional):
+                Options to customize caching behavior, as a ``CacheOptions`` instance
+                or a dictionary with the same keys. Defaults to None.
                 Supported options include:
 
                 - `table_name` (str): Name of the database table storing cached sites (default: 'Design_Data').
