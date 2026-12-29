@@ -61,7 +61,16 @@ class ValidInputs(BaseModel):
 
 
 def _object_column(sites: pd.DataFrame, name: str) -> np.ndarray:
-    """Copy a column into an object array that can hold an array in each row."""
+    """Copy a column into an object array that can hold an array in each row.
+
+    Args:
+        sites: The sites DataFrame.
+        name: Name of the column to copy. If the column does not exist, the
+            result holds ``None`` in every row.
+
+    Returns:
+        Object array with one entry for each row of ``sites``.
+    """
     column = np.empty(len(sites), dtype=object)
     if name in sites.columns:
         for position, value in enumerate(sites[name]):
@@ -72,7 +81,14 @@ def _object_column(sites: pd.DataFrame, name: str) -> np.ndarray:
 def _set_rows_to_nan(
     sites: pd.DataFrame, rows: np.ndarray, name: str, shape: Optional[Tuple[int, ...]]
 ) -> None:
-    """Set a response to NaN for the given rows. Array responses get NaN arrays."""
+    """Set a response to NaN for the given rows. Array responses get NaN arrays.
+
+    Args:
+        sites: DataFrame to change in place.
+        rows: Boolean array over the rows of ``sites``. True selects a row.
+        name: Name of the response column.
+        shape: Shape of an array response, or None for a scalar response.
+    """
     if shape is None:
         sites.loc[rows, name] = np.nan
         return
@@ -89,7 +105,16 @@ def _assign_rows(
     values: pd.Series,
     shape: Optional[Tuple[int, ...]],
 ) -> None:
-    """Copy the evaluated values of a response into the given rows of ``sites``."""
+    """Copy the evaluated values of a response into the given rows of ``sites``.
+
+    Args:
+        sites: DataFrame to change in place.
+        rows: Boolean array over the rows of ``sites``. True selects a row.
+        name: Name of the response column.
+        values: One value for each selected row. For an array response each
+            value is an array.
+        shape: Shape of an array response, or None for a scalar response.
+    """
     if shape is None:
         sites.loc[rows, name] = values
         return

@@ -110,12 +110,18 @@ class FloatVariable(BaseModel, validate_assignment=True):
     class_type: Literal["float"] = Field(default="float", description="Class marker")
 
     @model_validator(mode="after")
-    def _mark_class_type_as_set(self):
+    def _mark_class_type_as_set(self) -> "FloatVariable":
         """Always serialize ``class_type``, also with ``exclude_unset=True``.
 
         The class is selected from ``class_type`` when a variable is loaded. If it
         were dropped from the output, a variable would be read back as a float
-        variable.
+        variable. This validator adds ``class_type`` to the fields that are
+        considered set, so that it is always part of the output.
+
+        Returns
+        -------
+        FloatVariable
+            The instance of the class after validation.
         """
         self.model_fields_set.add("class_type")
         return self
@@ -759,6 +765,19 @@ def _variable_class_type(value: Any) -> str:
     A variable that does not define ``class_type`` is a float variable. The only
     exception is a variable that defines a ``shape`` or has a NumPy array as
     default, which is an array variable.
+
+    Parameters
+    ----------
+    value : Any
+        The variable to classify. This is either a dictionary, for example parsed
+        from JSON, or an instance of one of the variable classes.
+
+    Returns
+    -------
+    str
+        The ``class_type`` tag of the variable class: ``"float"``, ``"int"``,
+        ``"floatarray"``, ``"cat"`` or ``"str"``. A value that is not one of
+        these is rejected by the discriminated union.
     """
     if not isinstance(value, dict):
         return getattr(value, "class_type", "float")

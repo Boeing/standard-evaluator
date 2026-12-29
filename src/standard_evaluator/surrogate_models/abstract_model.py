@@ -164,7 +164,12 @@ class SurrogateModel(NumpyEvaluator):
 
     def _flat_constants(self) -> Dict[str, float]:
         """Names and values of all constant input elements, including the
-        fixed elements of partly fixed array variables."""
+        fixed elements of partly fixed array variables.
+
+        Returns:
+            Dict[str, float]: Maps the name of each constant element to its value.
+                The names of array elements are like ``'arr[0,1]'``.
+        """
         constants: Dict[str, float] = {}
         for var in self._opt_problem.variables:
             element_mask = fixed_mask(var)
@@ -183,7 +188,11 @@ class SurrogateModel(NumpyEvaluator):
         return constants
 
     def _has_array_variables(self) -> bool:
-        """True if an input or response is an array variable."""
+        """True if an input or response is an array variable.
+
+        Returns:
+            bool: True if at least one variable or response is an array variable.
+        """
         return any(
             isinstance(var, ArrayVariable)
             for var in list(self._opt_problem.variables)
@@ -214,6 +223,10 @@ class SurrogateModel(NumpyEvaluator):
         """The calibration sites with one column for each input and output element.
 
         Cached; invalidated when ``self._sites`` is reassigned.
+
+        Returns:
+            pd.DataFrame: The sites with a column for each element of the
+                variables and responses.
         """
         if self._flat_sites_cache is None:
             self._flat_sites_cache = self._flat_frame(
@@ -263,6 +276,12 @@ class SurrogateModel(NumpyEvaluator):
         """Remove duplicated sites. See :func:`remove_duplicates`.
 
         Duplicates are found with the elements of array variables.
+
+        Args:
+            sites: Sites with a column for each variable and response.
+
+        Returns:
+            pd.DataFrame: The sites without duplicates, in the form of ``sites``.
         """
         if not self._has_array_variables():
             return remove_duplicates(sites, self.inputs, self.outputs)

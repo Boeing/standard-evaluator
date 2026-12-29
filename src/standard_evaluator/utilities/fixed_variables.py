@@ -5,10 +5,18 @@ comparison is exact. A tolerance would depend on the units of the variable, and
 a user who sets equal bounds stays equal after the same shift and scale.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 
+if TYPE_CHECKING:
+    # Only for type hints. standard_evaluator.problem imports this module.
+    from standard_evaluator.problem import FloatVariable
 
-def fixed_mask(variable) -> np.ndarray:
+
+def fixed_mask(variable: FloatVariable) -> np.ndarray:
     """Return a flat boolean mask with one entry for each element of a variable.
 
     The rules are:
@@ -49,7 +57,7 @@ def fixed_mask(variable) -> np.ndarray:
     return mask.ravel()
 
 
-def is_fixed(variable) -> bool:
+def is_fixed(variable: FloatVariable) -> bool:
     """Return True if all elements of a variable are fixed.
 
     See :func:`fixed_mask` for the rules.

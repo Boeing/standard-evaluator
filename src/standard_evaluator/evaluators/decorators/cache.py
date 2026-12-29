@@ -1,5 +1,5 @@
 import sqlite3
-from typing import Callable
+from typing import Any, Callable, Sequence, Union
 
 import numpy as np
 import pandas as pd
@@ -23,11 +23,14 @@ from standard_evaluator.utilities.cache_utility import (
     _validate_how,
     squared_distances,
 )
-from standard_evaluator.problem import ArrayVariable, OptProblem
+from standard_evaluator.problem import ArrayVariable, FloatVariable, OptProblem
 
 
 def _write_rows(
-    sites: pd.DataFrame, rows: np.ndarray, variable, values
+    sites: pd.DataFrame,
+    rows: np.ndarray,
+    variable: FloatVariable,
+    values: Union[pd.Series, Sequence[Any]],
 ) -> None:
     """Write the values of a response into the given rows of ``sites``.
 
@@ -158,7 +161,7 @@ class cacher:
             # Read the database otherwise
             self._read_db()
 
-    def __call__(self, sites: pd.DataFrame, **kwargs) -> None:
+    def __call__(self, sites: pd.DataFrame, **kwargs: Any) -> None:
         """Evaluate sites using the cache for previously evaluated sites.
 
         The cache table stores all responses of a site, so the cache always
@@ -251,14 +254,28 @@ class cacher:
         """The evaluated sites as rows of the cache table.
 
         The values are not converted, so that a response that is NaN stays NaN.
+
+        Args:
+            evaluated: Sites with their responses.
+
+        Returns:
+            The rows with a column for each element of the variables and responses.
         """
         flat = _flatten_frame(
             evaluated, self._input_vars + self._response_vars
         )
         return flat[self._flat_variables + self._flat_responses]
 
-    def _add_to_memory(self, new_rows: pd.DataFrame, new_rowids) -> None:
-        """Add rows that were written to the database to the local cache."""
+    def _add_to_memory(
+        self, new_rows: pd.DataFrame, new_rowids: Sequence[int]
+    ) -> None:
+        """Add rows that were written to the database to the local cache.
+
+        Args:
+            new_rows: The rows that were written.
+            new_rowids: The row ids that the database gave to ``new_rows``, in
+                the same order.
+        """
         self._cache = concat_w_empty([self._cache, new_rows]).reset_index(drop=True)
         self._rowids = np.concatenate(
             [self._rowids, np.asarray(new_rowids, dtype=np.int64)]

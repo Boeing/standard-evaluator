@@ -1,6 +1,7 @@
 """A variable without ``class_type`` is a float variable, not a categorical one."""
 
 import pytest
+from pydantic import TypeAdapter
 
 from standard_evaluator.problem import (
     ArrayVariable,
@@ -9,10 +10,12 @@ from standard_evaluator.problem import (
     IntVariable,
     OptProblem,
     StringVariable,
+    Variable,
 )
 
 
-def test_missing_class_type_is_float():
+def test_missing_class_type_is_float() -> None:
+    """A variable and a response with only name and bounds are float variables."""
     op = OptProblem(
         variables=[{"name": "x0", "bounds": [-2.0, 2.0]}],
         responses=[{"name": "f", "bounds": [0.0, 5000.0]}],
@@ -22,7 +25,8 @@ def test_missing_class_type_is_float():
     assert op.variables[0].class_type == "float"
 
 
-def test_explicit_class_types_are_respected():
+def test_explicit_class_types_are_respected() -> None:
+    """Each explicit ``class_type`` selects the matching variable class."""
     op = OptProblem(
         variables=[
             {"name": "a", "class_type": "int", "bounds": [0, 5]},
@@ -36,12 +40,12 @@ def test_explicit_class_types_are_respected():
     assert types == [IntVariable, CategoricalVariable, StringVariable, ArrayVariable]
 
 
-def test_variable_is_the_discriminated_type():
-    from pydantic import TypeAdapter
+def test_variable_is_the_discriminated_type() -> None:
+    """``Variable`` applies the default when used directly with a type adapter.
 
-    from standard_evaluator.problem import Variable
-
-    adapter = TypeAdapter(Variable)
+    A dictionary with a ``shape`` and no ``class_type`` is an array variable.
+    """
+    adapter: TypeAdapter = TypeAdapter(Variable)
     assert type(adapter.validate_python({"name": "x", "bounds": [0, 1]})) is FloatVariable
     assert type(adapter.validate_python({"name": "x", "shape": (2,)})) is ArrayVariable
 
@@ -57,13 +61,21 @@ def test_variable_is_the_discriminated_type():
         ArrayVariable(name="f", shape=(2,)),
     ],
 )
-def test_round_trip_with_exclude_unset(variable):
+def test_round_trip_with_exclude_unset(variable: FloatVariable) -> None:
+    """Dumping with ``exclude_unset=True`` keeps the class of every variable type.
+
+    Parameters
+    ----------
+    variable : FloatVariable
+        A variable created without an explicit ``class_type``.
+    """
     op = OptProblem(variables=[variable], responses=[{"name": "r"}])
     again = OptProblem.model_validate(op.model_dump(exclude_unset=True))
     assert type(again.variables[0]) is type(variable)
 
 
-def test_instances_and_round_trip():
+def test_instances_and_round_trip() -> None:
+    """A categorical variable instance keeps its class through a plain dump."""
     op = OptProblem(
         variables=[CategoricalVariable(name="b", bounds=["u", "v"])],
         responses=[{"name": "f"}],
@@ -73,7 +85,8 @@ def test_instances_and_round_trip():
     assert type(again.variables[0]) is CategoricalVariable
 
 
-def test_unknown_class_type_is_rejected():
+def test_unknown_class_type_is_rejected() -> None:
+    """A ``class_type`` that no variable class defines raises a ``ValueError``."""
     with pytest.raises(ValueError):
         OptProblem(
             variables=[{"name": "x", "class_type": "bogus", "bounds": [0, 1]}],

@@ -13,13 +13,13 @@ that all of them use the same data types and the same rule for duplicate sites.
 
 import re
 import sqlite3
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from standard_evaluator.problem import ArrayVariable, OptProblem
+from standard_evaluator.problem import ArrayVariable, FloatVariable, OptProblem
 from standard_evaluator.utilities.se_arrays import generate_names
 from standard_evaluator.utilities.utility import concat_w_empty
 
@@ -65,7 +65,9 @@ class CacheOptions(BaseModel):
     )
 
     @classmethod
-    def coerce(cls, value: "Optional[object]") -> "CacheOptions":
+    def coerce(
+        cls, value: Union[None, "CacheOptions", Dict[str, Any]]
+    ) -> "CacheOptions":
         """Turn the ``cache_options`` argument of an evaluator into ``CacheOptions``.
 
         Args:
@@ -95,8 +97,16 @@ class CacheOptions(BaseModel):
 # ----------------------------------------------------------------------------
 # Names and types
 # ----------------------------------------------------------------------------
-def _unrolled_names(variables: Sequence) -> List[str]:
-    """Names of the elements of the variables. Arrays get a name for each element."""
+def _unrolled_names(variables: Sequence[FloatVariable]) -> List[str]:
+    """Names of the elements of the variables. Arrays get a name for each element.
+
+    Args:
+        variables: The variables or responses.
+
+    Returns:
+        The names in the order of ``variables``. An array variable gives the
+        names of its elements, for example ``'arr[0,1]'``.
+    """
     names: List[str] = []
     for var in variables:
         if isinstance(var, ArrayVariable):
@@ -137,6 +147,9 @@ def _get_cache_dtypes(opt_problem: OptProblem) -> Dict[str, object]:
 def _check_supported_types(opt_problem: OptProblem) -> None:
     """Raise ``ValueError`` if a variable or response cannot be stored.
 
+    Args:
+        opt_problem: Problem definition.
+
     Raises:
         ValueError: If the class type of a variable or response is not
             ``float``, ``int``, ``cat`` or an array of floats.
@@ -150,7 +163,15 @@ def _check_supported_types(opt_problem: OptProblem) -> None:
 
 
 def _validate_table_name(table_name: str) -> None:
-    """Raise ``ValueError`` if the table name is not a plain SQL identifier."""
+    """Raise ``ValueError`` if the table name is not a plain SQL identifier.
+
+    Args:
+        table_name: Name of the cache table.
+
+    Raises:
+        ValueError: If ``table_name`` is not a string with letters, digits and
+            underscores that does not start with a digit.
+    """
     if not isinstance(table_name, str) or not _TABLE_NAME_RE.match(table_name):
         raise ValueError(
             f"Invalid table name {table_name!r}. Use letters, digits and "
@@ -159,11 +180,26 @@ def _validate_table_name(table_name: str) -> None:
 
 
 def _quote(name: str) -> str:
-    """Quote an SQL identifier. Names of array elements contain brackets."""
+    """Quote an SQL identifier. Names of array elements contain brackets.
+
+    Args:
+        name: The identifier, for example a column name.
+
+    Returns:
+        The name in double quotes, with double quotes in the name doubled.
+    """
     return '"' + name.replace('"', '""') + '"'
 
 
 def _validate_how(how: str) -> None:
+    """Check the ``how`` argument of the functions that drop sites with NA values.
+
+    Args:
+        how: ``"any"`` or ``"all"``.
+
+    Raises:
+        ValueError: If ``how`` is not ``"any"`` or ``"all"``.
+    """
     if how not in ("any", "all"):
         raise ValueError(f"how must be 'any' or 'all', but it is {how!r}.")
 
@@ -171,11 +207,21 @@ def _validate_how(how: str) -> None:
 # ----------------------------------------------------------------------------
 # Converting sites
 # ----------------------------------------------------------------------------
-def _flatten_frame(sites: pd.DataFrame, variables: Sequence) -> pd.DataFrame:
+def _flatten_frame(
+    sites: pd.DataFrame, variables: Sequence[FloatVariable]
+) -> pd.DataFrame:
     """Unroll array variables into a column for each element.
 
     Only the variables that are columns of ``sites`` are used. The rows keep
     their order. The index is reset.
+
+    Args:
+        sites: Sites with a column for each variable.
+        variables: The variables to read from ``sites``.
+
+    Returns:
+        A new DataFrame with a column for each scalar variable and a column for
+        each element of an array variable.
 
     Raises:
         ValueError: If the value of an array variable has the wrong number of
@@ -205,10 +251,20 @@ def _flatten_frame(sites: pd.DataFrame, variables: Sequence) -> pd.DataFrame:
     return pd.DataFrame(columns)
 
 
-def _roll_column(flat: pd.DataFrame, variable) -> object:
+def _roll_column(
+    flat: pd.DataFrame, variable: FloatVariable
+) -> Union[pd.Series, List[np.ndarray]]:
     """The values of a variable from an unrolled DataFrame, one value for each row.
 
     An array variable gives a list with an array of the right shape for each row.
+
+    Args:
+        flat: DataFrame with a column for each element of an array variable.
+        variable: The variable to read.
+
+    Returns:
+        For an array variable a list with one array of shape ``variable.shape``
+        for each row. Otherwise the column of the variable.
     """
     if isinstance(variable, ArrayVariable):
         names = generate_names(variable.name, variable.shape)
@@ -219,6 +275,14 @@ def _roll_column(flat: pd.DataFrame, variable) -> object:
 
 def _convert_column(name: str, values: pd.Series, dtype: object) -> pd.Series:
     """Convert one column to the cache dtype and check the values.
+
+    Args:
+        name: Name of the column, used in error messages.
+        values: The values to convert.
+        dtype: The cache dtype: a ``CategoricalDtype``, ``"Int64"`` or ``"float64"``.
+
+    Returns:
+        The converted column with the index of ``values``.
 
     Raises:
         ValueError: For an unknown category, a non-integer value in an int
@@ -268,6 +332,16 @@ def _prepare_sites(
     Sites that already have these columns are accepted as well. The input
     DataFrame is not changed.
 
+    Args:
+        sites: The sites to prepare.
+        opt_problem: Problem definition.
+        dtypes: Cache dtype of each variable and response element, see
+            :func:`_get_cache_dtypes`.
+
+    Returns:
+        A new DataFrame with a column for each key of ``dtypes``, in that order,
+        and a RangeIndex.
+
     Raises:
         TypeError: If ``sites`` is not a DataFrame.
         ValueError: If a column is missing or a value cannot be converted.
@@ -292,7 +366,15 @@ def _prepare_sites(
 
 
 def _check_variables_not_nan(sites: pd.DataFrame, variables: Sequence[str]) -> None:
-    """Raise ``ValueError`` if a variable column has a missing value."""
+    """Raise ``ValueError`` if a variable column has a missing value.
+
+    Args:
+        sites: Prepared sites.
+        variables: Names of the variable columns to check.
+
+    Raises:
+        ValueError: If one of the columns has a NaN.
+    """
     missing = sites[list(variables)].isna()
     if missing.any(axis=None):
         columns = [name for name in variables if missing[name].any()]
@@ -393,6 +475,13 @@ def _find_new_sites(
 
     The first of several duplicate candidates is kept. See :func:`_match_sites`.
 
+    Args:
+        candidates: Prepared sites (see :func:`_prepare_sites`).
+        cache: Sites that are already in the cache.
+        numeric_vars: Names of the float and int variable elements.
+        cat_vars: Names of the categorical variables.
+        delta: Distance below which two sites are the same.
+
     Returns:
         Boolean array with one entry for each candidate. True means new.
     """
@@ -415,6 +504,15 @@ def _plan_changes(
     cached site are replaced by the responses of the duplicate candidate, and
     the last of several duplicate candidates wins. The variable values of the
     cached site are kept.
+
+    Args:
+        candidates: Prepared sites (see :func:`_prepare_sites`).
+        cache: Sites that are already in the cache.
+        numeric_vars: Names of the float and int variable elements.
+        cat_vars: Names of the categorical variables.
+        response_names: Names of the response elements.
+        delta: Distance below which two sites are the same.
+        overwrite: Whether the responses of cached sites are replaced.
 
     Returns:
         A tuple ``(updates, new_rows)``. ``updates`` maps the position of a
@@ -455,6 +553,12 @@ def _na_positions(cache: pd.DataFrame, response_names: Sequence[str], how: str) 
         response_names: Names of the response elements.
         how: ``'any'`` for rows where at least one response is missing, ``'all'``
             for rows where all responses are missing.
+
+    Returns:
+        Integer array with the row positions in ``cache``.
+
+    Raises:
+        ValueError: If ``how`` is not ``'any'`` or ``'all'``.
     """
     _validate_how(how)
     missing = cache[list(response_names)].isna()
@@ -469,6 +573,11 @@ def _read_cache_table(
     connection: sqlite3.Connection, table_name: str, dtypes: Dict[str, object]
 ) -> Tuple[pd.DataFrame, np.ndarray]:
     """Read the cache table and apply the cache dtypes.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+        dtypes: Cache dtype of each column, see :func:`_get_cache_dtypes`.
 
     Returns:
         A tuple ``(cache, rowids)``. ``cache`` has a RangeIndex. ``rowids`` has
@@ -491,7 +600,15 @@ def _read_cache_table(
 
 
 def _table_exists(connection: sqlite3.Connection, table_name: str) -> bool:
-    """Return True if the table exists in the database."""
+    """Return True if the table exists in the database.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+
+    Returns:
+        True if the database has a table with this name.
+    """
     row = connection.execute(
         "SELECT count(name) FROM sqlite_master WHERE type = 'table' AND name = ?;",
         (table_name,),
@@ -502,7 +619,17 @@ def _table_exists(connection: sqlite3.Connection, table_name: str) -> bool:
 def _check_table_columns(
     connection: sqlite3.Connection, table_name: str, columns: List[str]
 ) -> None:
-    """Raise ``ValueError`` if the table columns differ from ``columns``."""
+    """Raise ``ValueError`` if the table columns differ from ``columns``.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+        columns: The expected column names, in order.
+
+    Raises:
+        ValueError: If the table name is invalid or the columns of the table
+            are not ``columns``.
+    """
     _validate_table_name(table_name)
     existing = [row[1] for row in connection.execute(f"PRAGMA table_info({_quote(table_name)})")]
     if existing != columns:
@@ -513,7 +640,15 @@ def _check_table_columns(
 
 
 def _sql_values(rows: pd.DataFrame, columns: Sequence[str]) -> List[list]:
-    """Rows as lists of plain Python values. Missing values become None."""
+    """Rows as lists of plain Python values. Missing values become None.
+
+    Args:
+        rows: The rows to convert.
+        columns: The columns to use, in order.
+
+    Returns:
+        One list with a value for each column for each row.
+    """
     per_column = []
     for name in columns:
         values = rows[name].tolist()
@@ -533,6 +668,11 @@ def _insert_rows(
     connection: sqlite3.Connection, table_name: str, rows: pd.DataFrame
 ) -> List[int]:
     """Append rows to the cache table without committing.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+        rows: The rows to append.
 
     Returns:
         The ``rowid`` of each new row, in the order of ``rows``.
@@ -555,6 +695,11 @@ def _append_new_rows(
     connection: sqlite3.Connection, table_name: str, rows: pd.DataFrame
 ) -> List[int]:
     """Append rows to the cache table and commit. Roll back on failure.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+        rows: The rows to append.
 
     Returns:
         The ``rowid`` of each new row, in the order of ``rows``.
@@ -611,7 +756,13 @@ def _apply_changes(
 def _delete_rows(
     connection: sqlite3.Connection, table_name: str, rowids: Sequence[int]
 ) -> None:
-    """Delete rows by ``rowid`` in one transaction."""
+    """Delete rows by ``rowid`` in one transaction. Roll back on failure.
+
+    Args:
+        connection: Open connection.
+        table_name: Name of the cache table.
+        rowids: The ``rowid`` of each row to delete.
+    """
     try:
         connection.executemany(
             f"DELETE FROM {_quote(table_name)} WHERE rowid = ?",

@@ -12,6 +12,12 @@ def _copy_arrays(sites: pd.DataFrame) -> pd.DataFrame:
 
     ``DataFrame.copy`` does not copy the objects in the cells. A log that kept
     the arrays of the caller would change when the caller changes an array.
+
+    Args:
+        sites: The DataFrame to copy.
+
+    Returns:
+        A copy of ``sites`` that shares no array with ``sites``.
     """
     copied = sites.copy()
     for column in copied.columns:
@@ -33,6 +39,15 @@ def _unroll_array_columns(
     The other columns keep their place. An element column is named like
     ``'arr[0,1]'``. A cell that is a single missing value, for example because the
     response was not evaluated, gives missing values for all elements.
+
+    Args:
+        sites: Sites with an array in each cell of an array column.
+        array_variables: The array variables and responses whose columns are
+            unrolled.
+
+    Returns:
+        A new DataFrame with the same index and a column for each element of
+        an array variable.
 
     Raises:
         ValueError: If a cell has a different number of elements than the variable.

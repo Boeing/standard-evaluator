@@ -107,7 +107,14 @@ def demote_headings(body: str, levels: int = 1) -> str:
 
 
 def render_release(release: Dict) -> str:
-    """Render one release as a Markdown section."""
+    """Render one release as a Markdown section.
+
+    Args:
+        release: A release in the format of the GitHub API.
+
+    Returns:
+        The Markdown section for the release, with a heading and its notes.
+    """
     tag = release.get("tag_name", "")
     title = release.get("name") or tag
     if tag and tag not in title:
@@ -170,6 +177,14 @@ def render_release_notes(
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Write the release notes page from the GitHub releases.
+
+    Args:
+        argv: Command line arguments. If None, ``sys.argv`` is used.
+
+    Returns:
+        The exit code, 0 on success.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", DEFAULT_REPO))
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
