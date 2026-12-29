@@ -7,6 +7,7 @@ evaluator benchmark functions for convenient access.
 
 import importlib.util
 
+from standard_evaluator.utilities.cache_utility import CacheOptions
 from .abstract_evaluator import Evaluator
 from .evaluator import PyEvaluator
 from .numpy_evaluator import NumpyEvaluator
@@ -50,6 +51,7 @@ from . import test as _test_module
 __all__ = [
     # Core evaluator classes
     "Evaluator",
+    "CacheOptions",
     "PyEvaluator",
     "NumpyEvaluator",
     "ExecutableEvaluator",

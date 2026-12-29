@@ -23,6 +23,7 @@ import standard_evaluator.utilities as utils
 from standard_evaluator.evaluator import EvaluatorInfo
 from standard_evaluator.evaluators.abstract_evaluator import Evaluator
 from standard_evaluator.problem import OptProblem
+from standard_evaluator.utilities.cache_utility import CacheOptions
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class ExecutableEvaluator(Evaluator):
         name: str | None = None,
         comp_cost: float = 100,
         cache: str | None = None,
-        cache_options: dict | None = None,
+        cache_options: CacheOptions | dict | None = None,
         logging: bool = False,
         **kwargs,
     ) -> None:
@@ -82,7 +83,8 @@ class ExecutableEvaluator(Evaluator):
             name: Name for identifying evaluator.
             comp_cost: Cost of running this evaluator. Defaults to 100.
             cache: Path to SQLite database for caching.
-            cache_options: Options to modify caching behavior.
+            cache_options: Options to modify caching behavior, as a
+                ``CacheOptions`` instance or a dictionary.
             logging: Enable logging of evaluated sites. Defaults to False.
             **kwargs: Additional keyword arguments forwarded to the base class.
         """

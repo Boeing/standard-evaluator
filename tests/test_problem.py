@@ -558,3 +558,99 @@ def test_opt_problem_default():
 
     with pytest.raises(ValidationError):
         my_prob.set_defaults({'x1': 4.0, 'x2': 'sd', 'cat1': 'f3'})
+
+
+# ---------------------------------------------------------------------------
+# Categories of a CategoricalVariable must be unique
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        ["a", "a"],
+        ["a", "b", "a"],
+        [1, 2, 1],
+        [1.5, "x", 1.5],
+        [["x", 1], ["y", 2], ["x", 1]],  # unhashable values
+        [{"k": 1}, {"k": 1}],  # unhashable values
+    ],
+)
+def test_categorical_variable_rejects_repeated_categories(bounds):
+    with pytest.raises(ValueError, match="unique"):
+        CategoricalVariable(name="cat", bounds=bounds)
+
+
+def test_categorical_variable_rejects_repeated_categories_on_assignment():
+    cat = CategoricalVariable(name="cat", bounds=["a", "b"])
+    with pytest.raises(ValueError, match="unique"):
+        cat.bounds = ["a", "b", "a"]
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [["a"], ["a", "b", "c"], [1, 2.5, "x"], [["x", 1], ["y", 2]], [{"k": 1}, {"k": 2}]],
+)
+def test_categorical_variable_accepts_unique_categories(bounds):
+    cat = CategoricalVariable(name="cat", bounds=bounds)
+    assert cat.bounds == bounds
+
+
+# ---------------------------------------------------------------------------
+# Serialization of ArrayVariable bounds
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "lower, upper",
+    [
+        (-np.inf, 5.0),  # upper bound only, used to be dropped
+        (1.0, np.inf),  # lower bound only
+        (np.array([-np.inf, -np.inf, -np.inf]), np.array([1.0, np.inf, 3.0])),
+        (np.array([0.0, -np.inf, 2.0]), np.array([1.0, 4.0, np.inf])),
+        (-1.0, 1.0),
+        (np.array([0.0, 1.0, 2.0]), np.array([0.0, 1.0, 2.0])),  # fixed
+    ],
+)
+def test_array_variable_bounds_survive_round_trip(lower, upper):
+    var = ArrayVariable(name="arr", shape=(3,), bounds=(lower, upper))
+
+    restored = ArrayVariable.model_validate(var.model_dump())
+
+    np.testing.assert_array_equal(restored.bounds[0], var.bounds[0])
+    np.testing.assert_array_equal(restored.bounds[1], var.bounds[1])
+
+
+def test_array_variable_default_bounds_are_not_stored():
+    var = ArrayVariable(name="arr", shape=(2,))
+    assert var.model_dump()["bounds"] is None
+    restored = ArrayVariable.model_validate(var.model_dump())
+    assert np.all(restored.bounds[0] == -np.inf)
+    assert np.all(restored.bounds[1] == np.inf)
+
+
+def test_array_variable_bounds_survive_json_numpy_round_trip():
+    import json_numpy
+
+    var = ArrayVariable(
+        name="arr", shape=(2,), bounds=(np.array([-np.inf, 0.0]), np.array([3.0, 4.0]))
+    )
+    text = json_numpy.dumps(var.model_dump())
+    restored = ArrayVariable.model_validate(json_numpy.loads(text))
+    np.testing.assert_array_equal(restored.bounds[0], var.bounds[0])
+    np.testing.assert_array_equal(restored.bounds[1], var.bounds[1])
+
+
+def test_uniform_array_bounds_are_stored_as_python_floats():
+    var = ArrayVariable(name="arr", shape=(3,), bounds=(-1.0, np.inf))
+    stored = var.model_dump()["bounds"]
+    assert type(stored[0]) is float and stored[0] == -1.0
+    assert type(stored[1]) is float and stored[1] == np.inf
+
+
+def test_opt_problem_keeps_array_bounds_in_round_trip():
+    problem = OptProblem(
+        name="p",
+        variables=[FloatVariable(name="x", bounds=(0.0, 1.0))],
+        responses=[ArrayVariable(name="ra", shape=(2,), bounds=(-np.inf, 7.0))],
+        objectives=["x"],
+        constraints=["ra[0]"],
+    )
+    restored = OptProblem.model_validate(problem.model_dump())
+    np.testing.assert_array_equal(restored.responses[0].bounds[1], np.array([7.0, 7.0]))

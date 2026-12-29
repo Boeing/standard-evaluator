@@ -446,7 +446,7 @@ def _create_name_list_from_evaluator_info(my_info: EvaluatorInfo, names: Optiona
     else:
         names_as_strings = []
         for element in names:
-            my_name = element.name if isinstance(element, Variable) else element
+            my_name = element.name if isinstance(element, FloatVariable) else element
             if my_name not in all_names:
                 raise NameError(
                     f"Entry {my_name} is not in the list of variables and responses"
@@ -528,7 +528,8 @@ def get_constant_vars(problem_dict: Dict) -> Dict[int, Tuple[str, float]]:
         elif "type" not in var_dict or var_dict["type"] != "categorical":
             # floats and ints
             [lb, ub] = var_dict["bounds"]
-            if abs(ub - lb) <= 1.0e-12:
+            # Same rule as fixed_mask: exact equality of finite bounds
+            if np.isfinite(lb) and lb == ub:
                 constant_var_dict[var_idx] = (var_, lb)
         else:
             # if var is categorical then remove repeated entries

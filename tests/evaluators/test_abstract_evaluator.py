@@ -11,12 +11,6 @@ from pydantic import BaseModel, conint, confloat, Field
 
 from standard_evaluator.evaluators import Evaluator
 import standard_evaluator as se
-from standard_evaluator import (
-    OptProblem,
-    IntVariable,
-    FloatVariable,
-    CategoricalVariable,
-)
 from standard_evaluator.evaluators.test import ConstrainedBetts
 
 
@@ -60,7 +54,7 @@ class DummyArrayEvaluator(Evaluator):
         pass
 
 @pytest.fixture
-def opt_problem() -> OptProblem:
+def opt_problem() -> se.OptProblem:
     new_prob = se.utilities.create_opt_problem(num_independent=2, num_dependent=4)
 
     var_names = ["x1", "x2"]
@@ -87,7 +81,7 @@ def opt_problem() -> OptProblem:
     for idx in range(3):
         local_bound = resp_bounds[idx]
         name = resp_names[idx]
-        new_prob.responses[idx] = FloatVariable(
+        new_prob.responses[idx] = se.FloatVariable(
             name=name,
             bounds=local_bound,
             units=None,
@@ -100,7 +94,7 @@ def opt_problem() -> OptProblem:
     idx = 3
     local_bound = resp_bounds[idx]
     name = resp_names[idx]
-    new_prob.responses[idx] = CategoricalVariable(
+    new_prob.responses[idx] = se.CategoricalVariable(
         name=name,
         bounds=local_bound,
         units=None,
@@ -114,7 +108,7 @@ def opt_problem() -> OptProblem:
     new_prob.constraints = ["c1", "c2"]
 
     # Re-validate the OptProblem
-    new_prob = OptProblem(**new_prob.model_dump())
+    new_prob = se.OptProblem(**new_prob.model_dump())
 
     return new_prob
 
@@ -175,7 +169,7 @@ def eval_sites() -> pd.DataFrame:
         }
     )
 
-def assert_opt_problems_equivalent(a: OptProblem, b: OptProblem) -> None:
+def assert_opt_problems_equivalent(a: se.OptProblem, b: se.OptProblem) -> None:
     """
     Assert that two ``OptProblem`` instances are equivalent.
 
@@ -268,7 +262,7 @@ def test_abstract():
         Evaluator()
 
 
-def test_init(opt_problem: OptProblem):
+def test_init(opt_problem: se.OptProblem):
     # Initialize evaluator with opt_problem
     eval = DummyEvaluator(opt_problem=opt_problem)
 
@@ -345,23 +339,23 @@ def test_init(opt_problem: OptProblem):
 
     # Create variables
     variables = [
-        IntVariable(name="ivar", bounds=[-10, 15], class_type="int"),
-        FloatVariable(name="fvar", bounds=[-2.5, float("inf")], class_type="float"),
-        CategoricalVariable(
+        se.IntVariable(name="ivar", bounds=[-10, 15], class_type="int"),
+        se.FloatVariable(name="fvar", bounds=[-2.5, float("inf")], class_type="float"),
+        se.CategoricalVariable(
             name="cvar", bounds=["cat1", "cat2", "cat3"], class_type="cat"
         ),
     ]
 
     # Create responses
     responses = [
-        IntVariable(name="ires", bounds=None, class_type="int"),
-        FloatVariable(name="fres", bounds=None, class_type="float"),
-        CategoricalVariable(
+        se.IntVariable(name="ires", bounds=None, class_type="int"),
+        se.FloatVariable(name="fres", bounds=None, class_type="float"),
+        se.CategoricalVariable(
             name="cres", bounds=["r1", "r2", "r3", "r4"], class_type="cat"
         ),
     ]
 
-    custom_opt_problem = OptProblem(
+    custom_opt_problem = se.OptProblem(
         variables=variables, responses=responses, objectives=[], constraints=[]
     )
 
@@ -380,7 +374,7 @@ def test_init(opt_problem: OptProblem):
     )
 
 
-def test_call(opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame):
+def test_call(opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame):
     eval = DummyEvaluator(opt_problem=opt_problem)
 
     # Need to pass dataframe
@@ -412,7 +406,7 @@ def test_call(opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataF
 
 
 def test_eval_np(
-    opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
+    opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
 ):
     eval = DummyEvaluator(opt_problem=opt_problem)
     var_names = [var.name for var in opt_problem.variables]
@@ -445,7 +439,7 @@ def test_eval_np(
 
 
 def test_eval_list(
-    opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
+    opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
 ):
     eval = DummyEvaluator(opt_problem=opt_problem)
 
@@ -468,7 +462,7 @@ def test_eval_list(
     assert result == eval_sites[["c2"]].to_numpy().tolist()
 
 
-def test_comp_cost(opt_problem: OptProblem):
+def test_comp_cost(opt_problem: se.OptProblem):
     # Set value through init
     eval = DummyEvaluator(opt_problem=opt_problem)
     assert eval.comp_cost == 100
@@ -500,7 +494,7 @@ def test_comp_cost(opt_problem: OptProblem):
         DummyEvaluator(opt_problem=opt_problem, comp_cost=-326.3)
 
 
-def test_initial_guess_default_site(opt_problem: OptProblem):
+def test_initial_guess_default_site(opt_problem: se.OptProblem):
     opt_problem = se.utilities.create_opt_problem(num_independent=5, num_dependent=1)
     var_names = ["x1", "x2", "x3", "x4", "x5"]
 
@@ -517,7 +511,7 @@ def test_initial_guess_default_site(opt_problem: OptProblem):
     for idx in range(4):
         local_bound = var_bounds[idx]
         name = var_names[idx]
-        opt_problem.variables[idx] = FloatVariable(
+        opt_problem.variables[idx] = se.FloatVariable(
             name=name,
             bounds=local_bound,
             units=None,
@@ -530,7 +524,7 @@ def test_initial_guess_default_site(opt_problem: OptProblem):
     idx = 4
     local_bound = var_bounds[idx]
     name = var_names[idx]
-    opt_problem.variables[idx] = CategoricalVariable(
+    opt_problem.variables[idx] = se.CategoricalVariable(
         name=name,
         bounds=local_bound,
         units=None,
@@ -559,7 +553,7 @@ def test_initial_guess_default_site(opt_problem: OptProblem):
     assert (eval.default_site() == expected).all(axis=None)
 
 
-def test_store_default(opt_problem: OptProblem):
+def test_store_default(opt_problem: se.OptProblem):
     opt_problem = se.utilities.create_opt_problem(num_independent=5, num_dependent=1)
     var_names = ["x1", "x2", "x3", "x4", "x5"]
 
@@ -578,7 +572,7 @@ def test_store_default(opt_problem: OptProblem):
         local_bound = var_bounds[idx]
         name = var_names[idx]
         local_default = var_defaults[idx]
-        opt_problem.variables[idx] = FloatVariable(
+        opt_problem.variables[idx] = se.FloatVariable(
             name=name,
             bounds=local_bound,
             default=local_default,
@@ -593,7 +587,7 @@ def test_store_default(opt_problem: OptProblem):
     local_bound = var_bounds[idx]
     name = var_names[idx]
     local_default = var_defaults[idx]
-    opt_problem.variables[idx] = CategoricalVariable(
+    opt_problem.variables[idx] = se.CategoricalVariable(
         name=name,
         bounds=local_bound,
         units=None,
@@ -642,7 +636,7 @@ def test_store_default(opt_problem: OptProblem):
         local_bound = var_bounds[idx]
         name = var_names[idx]
         local_default = var2_defaults[idx]
-        opt_problem.variables[idx] = FloatVariable(
+        opt_problem.variables[idx] = se.FloatVariable(
             default=local_default,
             name=name,
             bounds=local_bound,
@@ -657,7 +651,7 @@ def test_store_default(opt_problem: OptProblem):
     local_bound = var_bounds[idx]
     name = var_names[idx]
     local_default = var2_defaults[idx]
-    opt_problem.variables[idx] = CategoricalVariable(
+    opt_problem.variables[idx] = se.CategoricalVariable(
         default=local_default,
         name=name,
         bounds=local_bound,
@@ -672,7 +666,7 @@ def test_store_default(opt_problem: OptProblem):
 
 
 def test_logging(
-    opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
+    opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame
 ):
     # Create evaluator with logging
     eval = DummyEvaluator(opt_problem=opt_problem, logging=True)
@@ -703,7 +697,7 @@ def test_logging(
 
 
 def test_caching(
-    opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame, tmp_path: pathlib.Path
+    opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame, tmp_path: pathlib.Path
 ):
     cache_file_name = tmp_path / "test.db"
     if os.path.exists(cache_file_name):
@@ -775,28 +769,28 @@ def test_caching(
     # Close force close connection to database
     eval._evaluate.__del__()
 
-def test_opt_problem_direct(opt_problem: OptProblem
+def test_opt_problem_direct(opt_problem: se.OptProblem
 ):
     cache_file_name = "test.db"
     if os.path.exists(cache_file_name):
         os.remove(cache_file_name)    
     # Create variables
     cust_variables = [
-        FloatVariable(name="x1", bounds=[-5, 5], default=1.0, class_type="float"),
-        FloatVariable(name="x2", bounds=[-5, 3], default=2.3, class_type="float"),
+        se.FloatVariable(name="x1", bounds=[-5, 5], default=1.0, class_type="float"),
+        se.FloatVariable(name="x2", bounds=[-5, 3], default=2.3, class_type="float"),
     ]
 
     # Create responses
     cust_responses = [
-        FloatVariable(name="f", bounds=[np.inf, np.inf], class_type="float"),
-        FloatVariable(name="c1", bounds=[-np.inf, 0.0], class_type="float"),
-        FloatVariable(name="c2", bounds=[-np.inf, 0.0], class_type="float"),
-        CategoricalVariable(
+        se.FloatVariable(name="f", bounds=[np.inf, np.inf], class_type="float"),
+        se.FloatVariable(name="c1", bounds=[-np.inf, 0.0], class_type="float"),
+        se.FloatVariable(name="c2", bounds=[-np.inf, 0.0], class_type="float"),
+        se.CategoricalVariable(
             name="cat_res", bounds=["f > 1", "-1 <= f <= 1", "f < -1"], class_type="cat"
         ),
     ]    
 
-    custom_opt_problem = OptProblem(
+    custom_opt_problem = se.OptProblem(
         variables=cust_variables, responses=cust_responses, objectives=["f"], constraints=["c1","c2"]
     )
 
@@ -812,7 +806,7 @@ def test_opt_problem_direct(opt_problem: OptProblem
     os.remove(cache_file_name)    
    
 def test_log_cache(
-    opt_problem: OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame, tmp_path: pathlib.Path
+    opt_problem: se.OptProblem, sites: pd.DataFrame, eval_sites: pd.DataFrame, tmp_path: pathlib.Path
 ):
     cache_file_name = tmp_path / "test2.db"
     if os.path.exists(cache_file_name):
@@ -1064,13 +1058,13 @@ def test_evaluate_jacobian_matches_analytic_jacobian():
 # =============================================
 
 @pytest.fixture
-def simple_opt_problem() -> OptProblem:
+def simple_opt_problem() -> se.OptProblem:
     """A minimal OptProblem with 1 variable and 1 response for options tests."""
     prob = se.utilities.create_opt_problem(num_independent=1, num_dependent=1)
     prob.variables[0].name = "x1"
     prob.responses[0].name = "f"
     prob.objectives = ["f"]
-    prob = OptProblem(**prob.model_dump())
+    prob = se.OptProblem(**prob.model_dump())
     return prob
 
 

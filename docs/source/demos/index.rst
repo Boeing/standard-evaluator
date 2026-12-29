@@ -1,9 +1,10 @@
 Demos
 =====
 
-Tutorials and examples demonstrating the Standard Evaluator library. Start with
-the fundamentals, then explore evaluator types, surrogate models, and advanced
-workflows.
+Examples demonstrating the Standard Evaluator library. Start with the
+fundamentals, then explore evaluator types, surrogate models, and advanced
+workflows. For step-by-step guides to specific tasks, see the
+:doc:`tutorials <../tutorials/index>`.
 
 Fundamentals
 ------------

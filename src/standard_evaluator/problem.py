@@ -7,20 +7,25 @@ Created Nov. 14, 2024
 """
 
 import re
-from typing import List, Optional, Dict, Tuple, Union, Literal, Any
+from typing import Annotated, List, Optional, Dict, Tuple, Union, Literal, Any
 import typing
 import numpy as np
 import pandas as pd
 from pydantic import (
     BaseModel,
+    Discriminator,
     Field,
     PrivateAttr,
+    Tag,
     field_validator,
     model_validator,
     field_serializer,
 )
 from numpydantic import NDArray, Shape
 from standard_evaluator.utilities import unique_names
+from standard_evaluator.utilities.fixed_variables import (
+    fixed_mask as variable_fixed_mask,
+)
 from standard_evaluator.utilities.mapping import (
     flatten_items_to_arrays,
     compress_whitespace,
@@ -103,6 +108,23 @@ class FloatVariable(BaseModel, validate_assignment=True):
     )
     options: Dict = Field(default_factory=dict, description="Options for the variable.")
     class_type: Literal["float"] = Field(default="float", description="Class marker")
+
+    @model_validator(mode="after")
+    def _mark_class_type_as_set(self) -> "FloatVariable":
+        """Always serialize ``class_type``, also with ``exclude_unset=True``.
+
+        The class is selected from ``class_type`` when a variable is loaded. If it
+        were dropped from the output, a variable would be read back as a float
+        variable. This validator adds ``class_type`` to the fields that are
+        considered set, so that it is always part of the output.
+
+        Returns
+        -------
+        FloatVariable
+            The instance of the class after validation.
+        """
+        self.model_fields_set.add("class_type")
+        return self
 
 #    class Config:
 #        validate_assignment = True
@@ -361,6 +383,18 @@ class CategoricalVariable(FloatVariable, validate_assignment=True):
             raise ValueError(
                 f"Need to define at least one valid value for this variable"
             )
+        # The values are of type Any and can be unhashable, so compare with ==
+        for idx, value in enumerate(var):
+            for other in var[:idx]:
+                try:
+                    repeated = bool(value == other)
+                except (ValueError, TypeError):
+                    # Elementwise comparison, for example NumPy arrays
+                    repeated = False
+                if repeated:
+                    raise ValueError(
+                        f"Categories must be unique, but {value!r} is repeated"
+                    )
         return var
 
     @model_validator(mode="after")
@@ -667,15 +701,19 @@ class ArrayVariable(FloatVariable, validate_assignment=False):
         Optional[Tuple[Union[float, int], Union[float, int]]]
             The serialized bounds, or None if they are set to (-inf, inf).
         """
-        if np.all(np.isinf(bounds[0])) & np.all(np.isinf(bounds[0])):
+        # Only the default (-inf, inf) can be dropped, because it is restored
+        # when the bounds are missing. Every other bound must be stored.
+        if np.all(bounds[0] == -np.inf) and np.all(bounds[1] == np.inf):
             return None
         else:
             lower = bounds[0]
             upper = bounds[1]
+            # A uniform bound is stored as a Python float. A NumPy scalar would be
+            # read back as an array with no dimensions, which does not match the shape.
             if np.all(upper == upper.ravel()[0]):
-                upper = upper.ravel()[0]
+                upper = float(upper.ravel()[0])
             if np.all(lower == lower.ravel()[0]):
-                lower = lower.ravel()[0]
+                lower = float(lower.ravel()[0])
             bounds = (lower, upper)
             return bounds
 
@@ -721,8 +759,52 @@ class ArrayVariable(FloatVariable, validate_assignment=False):
         else:
             return scale
 
-# Define the Union of the different variable types. Note that we use that for responses as well
-Variable = Union[FloatVariable, IntVariable, ArrayVariable, CategoricalVariable, StringVariable]
+def _variable_class_type(value: Any) -> str:
+    """Return the ``class_type`` tag used to select the variable class.
+
+    A variable that does not define ``class_type`` is a float variable. The only
+    exception is a variable that defines a ``shape`` or has a NumPy array as
+    default, which is an array variable.
+
+    Parameters
+    ----------
+    value : Any
+        The variable to classify. This is either a dictionary, for example parsed
+        from JSON, or an instance of one of the variable classes.
+
+    Returns
+    -------
+    str
+        The ``class_type`` tag of the variable class: ``"float"``, ``"int"``,
+        ``"floatarray"``, ``"cat"`` or ``"str"``. A value that is not one of
+        these is rejected by the discriminated union.
+    """
+    if not isinstance(value, dict):
+        return getattr(value, "class_type", "float")
+    if "class_type" in value:
+        return value["class_type"]
+    if value.get("shape") is not None or isinstance(value.get("default"), np.ndarray):
+        return "floatarray"
+    return "float"
+
+
+# The union of the different variable types. Note that we use that for responses as
+# well. The class is selected from ``class_type`` only, and a missing ``class_type``
+# means ``"float"``. With a plain union, a variable such as
+# {"name": "x", "bounds": [0, 1]} was also valid for CategoricalVariable and could
+# be parsed as categorical.
+# This type cannot be used with ``isinstance``. Use ``FloatVariable`` for that, as
+# all variable classes derive from it.
+Variable = Annotated[
+    Union[
+        Annotated[FloatVariable, Tag("float")],
+        Annotated[IntVariable, Tag("int")],
+        Annotated[ArrayVariable, Tag("floatarray")],
+        Annotated[CategoricalVariable, Tag("cat")],
+        Annotated[StringVariable, Tag("str")],
+    ],
+    Discriminator(_variable_class_type),
+]
 
 
 from pydantic import BaseModel, Field
@@ -1028,10 +1110,17 @@ class OptProblem(BaseModel):
             # Variables without numeric bounds (StringVariable) cannot be
             # perturbed by the optimizer, so they are always treated as fixed.
             if var.bounds is None:
-                is_fixed = True
-            else:
-                is_fixed = np.array_equal(var.bounds[0], var.bounds[1])
-            fixed.extend([is_fixed] * n_elements)
+                fixed.extend([True] * n_elements)
+                continue
+            # One entry for each flattened element, so that the fixed elements
+            # of a partly fixed array are left out of the free-variable maps.
+            element_mask = variable_fixed_mask(var)
+            if len(element_mask) != n_elements:
+                raise ValueError(
+                    f"Variable '{var.name}' has {n_elements} flattened elements, "
+                    f"but its fixed mask has {len(element_mask)} entries."
+                )
+            fixed.extend(element_mask.tolist())
         var_map["fixed"] = fixed
 
         # Annotate var_map with jac/grad row index

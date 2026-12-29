@@ -1176,3 +1176,77 @@ class TestPolynomialModel:
             poly_fv_model.remove_constants(fact_fv_sites)
             == poly_model.remove_constants(fact_sites)
         )
+
+
+class _Mixin:
+    """A mixin that adds no behavior."""
+
+
+class _SubPolynomialModel(_Mixin, PolynomialModel):
+    """A subclass of PolynomialModel for the tests."""
+
+
+def test_from_dict_keeps_subclass(cantilever_beam_model):
+    opt_problem, sites = cantilever_beam_model
+    model = _SubPolynomialModel(
+        sites=sites.copy(),
+        options=PolynomialModelOptions(degree=1),
+        opt_problem=opt_problem,
+    )
+    restored = _SubPolynomialModel.from_dict(model.to_dict())
+    assert type(restored) is _SubPolynomialModel
+
+
+def test_get_response_models_keeps_subclass(cantilever_beam_model):
+    opt_problem, sites = cantilever_beam_model
+    model = _SubPolynomialModel(
+        sites=sites.copy(),
+        options=PolynomialModelOptions(degree=1),
+        opt_problem=opt_problem,
+    )
+    restricted = model.get_response_models([model.outputs[0]])
+    assert type(restricted) is _SubPolynomialModel
+
+
+# ---------------------------------------------------------------------------
+# Hook for the OptProblem class used when a model is rebuilt with from_dict()
+# ---------------------------------------------------------------------------
+from standard_evaluator.problem import OptProblem
+
+
+class _ExtraOptProblem(OptProblem):
+    """An OptProblem subclass with one extra field."""
+
+    note: str = "default"
+
+
+class _ExtraFieldPolynomialModel(PolynomialModel):
+    """A PolynomialModel whose OptProblem has an extra field."""
+
+    @classmethod
+    def _opt_problem_class(cls):
+        return _ExtraOptProblem
+
+
+def test_default_opt_problem_class_is_se_opt_problem():
+    assert PolynomialModel._opt_problem_class() is OptProblem
+
+
+def test_extra_opt_problem_field_survives_round_trip(cantilever_beam_model):
+    opt_problem, sites = cantilever_beam_model
+    extra_problem = _ExtraOptProblem.model_validate(
+        {**opt_problem.model_dump(), "note": "kept"}
+    )
+    model = _ExtraFieldPolynomialModel(
+        sites=sites.copy(),
+        options=PolynomialModelOptions(degree=1),
+        opt_problem=extra_problem,
+    )
+    model_dict = model.to_dict()
+    assert model_dict["opt_problem"]["note"] == "kept"
+
+    restored = _ExtraFieldPolynomialModel.from_dict(model_dict)
+
+    assert type(restored) is _ExtraFieldPolynomialModel
+    assert isinstance(restored.opt_problem, _ExtraOptProblem)
+    assert restored.opt_problem.note == "kept"

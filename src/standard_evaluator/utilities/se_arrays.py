@@ -86,6 +86,35 @@ def unroll_names_using_variables(variables: typing.List[Variable]) -> typing.Lis
             unrolled_names.append(name)
     return unrolled_names
 
+def get_element_bounds(
+    variable: Variable,
+) -> typing.List[typing.Tuple[str, float, float]]:
+    """Gets the name and the lower and upper bound of each element of a variable.
+
+    A scalar variable has one element. An array variable has one element for
+    each entry of the array, in row-major order, named like ``'arr[0,1]'``.
+
+    Args:
+        variable: A float, int or array variable.
+
+    Returns:
+        A list of ``(element_name, lower_bound, upper_bound)`` tuples.
+    """
+    if isinstance(variable, ArrayVariable):
+        names = generate_names(variable.name, variable.shape)
+        lower = np.broadcast_to(
+            np.asarray(variable.bounds[0], dtype=float), variable.shape
+        ).ravel()
+        upper = np.broadcast_to(
+            np.asarray(variable.bounds[1], dtype=float), variable.shape
+        ).ravel()
+        return [
+            (name, float(low), float(up))
+            for name, low, up in zip(names, lower, upper)
+        ]
+    return [(variable.name, variable.bounds[0], variable.bounds[1])]
+
+
 # Unrolling the arrays inside the DataFrame
 def unroll_data_frame_numpy(rolled_df: pd.DataFrame) -> np.array:
     """Unrolls all arrays inside a DataFrame into a normal 2-D NumPy array.

@@ -10,13 +10,6 @@ from standard_evaluator.evaluators import (
 )
 from standard_evaluator.evaluators.test import HS100
 import standard_evaluator as se
-from standard_evaluator import (
-    OptProblem,
-    EvaluatorInfo,
-    IntVariable,
-    FloatVariable,
-    CategoricalVariable,
-)
 
 @pytest.fixture
 def hs100() -> Evaluator:
@@ -24,7 +17,7 @@ def hs100() -> Evaluator:
     return HS100()
 
 @pytest.fixture
-def opt_prob(hs100: Evaluator) -> OptProblem:
+def opt_prob(hs100: Evaluator) -> se.OptProblem:
     # Define variables and responses
     full_problem = hs100.opt_problem
     # Set shift and scale for variables
@@ -34,7 +27,7 @@ def opt_prob(hs100: Evaluator) -> OptProblem:
     return full_problem
 
 @pytest.fixture
-def shifted_initial_guess_vals(opt_prob: OptProblem) -> pd.DataFrame:
+def shifted_initial_guess_vals(opt_prob: se.OptProblem) -> pd.DataFrame:
     # Extract variable and response names from OptProblem object
     variable_names = [var.name for var in opt_prob.variables]
     response_names = [resp.name for resp in opt_prob.responses]
@@ -63,7 +56,7 @@ def simple_evaluator_with_jacobian() -> NumpyEvaluator:
 
             return evals
         
-        def _def_opt_problem(self) -> OptProblem:
+        def _def_opt_problem(self) -> se.OptProblem:
 
             # Create opt problem
             new_prob = se.utilities.create_opt_problem(num_independent=2, num_dependent=2)
@@ -116,7 +109,7 @@ class TestShiftScaleEvaluator:
             ShiftScaleEvaluator( evaluate="str", opt_problem=opt_prob)
 
     def test_basics(
-        self, hs100: Evaluator, opt_prob: OptProblem, shifted_initial_guess_vals: pd.DataFrame
+        self, hs100: Evaluator, opt_prob: se.OptProblem, shifted_initial_guess_vals: pd.DataFrame
     ) -> None:            
         """
         Test the main behavior of the ShiftScaleEvaluator including initial guess handling,
@@ -174,7 +167,7 @@ class TestShiftScaleEvaluator:
         assert len(opt_prob.variables) == len(interface.inputs)
         assert len(opt_prob.responses) == len(interface.outputs)        
 
-    def test_jacobian(self, simple_evaluator_with_jacobian: NumpyEvaluator, opt_prob: OptProblem):
+    def test_jacobian(self, simple_evaluator_with_jacobian: NumpyEvaluator, opt_prob: se.OptProblem):
         """Test shift scale on evaluator with a jacobian method
         Parameters
         ----------
